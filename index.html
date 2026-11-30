@@ -336,6 +336,7 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .alarm-card .more{font-weight:800;font-size:13px;text-align:center;opacity:.7;padding:6px}
 @keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(4deg)}}
 .alarm-card .bell{display:inline-block;animation:ring 1s ease 3}
+.tm.tmin{width:auto;min-width:118px;padding:0 10px;border:2px solid var(--ink);font-size:16px;color:var(--ink);background:var(--card)}
 /* toast */
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:80;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:18px;font-weight:800;font-size:14px;box-shadow:0 14px 30px -10px rgba(0,0,0,.5);transition:transform .25s;width:max-content;max-width:min(440px,calc(100% - 24px));display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .toast.on{transform:translate(-50%,0)}
@@ -1072,9 +1073,12 @@ function dayPickerHtml(val, withNone) {
   }
   return h;
 }
+/* aktualna godzina zaokrąglona w górę do 5 minut (opcjonalnie za n dni) */
+function nowRounded(days = 0) { const d = new Date(); d.setSeconds(0, 0); const m = Math.ceil((d.getMinutes() + 1) / 5) * 5; d.setMinutes(m); d.setDate(d.getDate() + days); return d; }
 function timePickerHtml(val) {
   const cur = val ? new Date(val) : null;
-  return [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map(t => `<button class="tm ${cur && cur.getHours() === t && cur.getMinutes() === 0 ? 'on' : ''}" data-act="ftime" data-t="${t}">${t}:00</button>`).join('');
+  const hhmm = cur ? `${pad(cur.getHours())}:${pad(cur.getMinutes())}` : '';
+  return `<input type="time" class="tm tmin" id="fTimeIn" value="${hhmm}" aria-label="Dokładna godzina"><button class="tm" data-act="ftimerel" data-m="0">Teraz</button><button class="tm" data-act="ftimerel" data-m="30">+30 min</button><button class="tm" data-act="ftimerel" data-m="60">+1 h</button>` + [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map(t => `<button class="tm ${cur && cur.getHours() === t && cur.getMinutes() === 0 ? 'on' : ''}" data-act="ftime" data-t="${t}">${t}:00</button>`).join('');
 }
 function refreshWhen() {
   const d = $('fDays'), t = $('fTimes'), box = $('fTimeBox'), lbl = $('fWhenLbl'), raw = $('fRaw');
@@ -1335,7 +1339,7 @@ function setStatus(k) {
   document.querySelectorAll('[data-act="fstatus"]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
   const s = STATUS[k];
   if (!F.manual) {
-    F.dt = s.follow ? dtl(addDays(s.follow, 10)) : '';
+    F.dt = s.follow ? dtl(nowRounded(s.follow)) : '';
     const h = $('fHint'); if (h) h.textContent = s.follow ? `Podpowiedź dla „${s.l}”. Dotknij inny dzień, jeśli wolisz.` : 'Przy odmowie bez telefonu. Wybierz dzień, jeśli jednak chcesz.';
     refreshWhen();
   }
@@ -1395,7 +1399,7 @@ function saveVisit() {
 
 /* ----- PRZYPOMNIENIE ----- */
 function sheetRemember(opts = {}) {
-  const base = opts.date ? (() => { const d = new Date(opts.date); d.setHours(10, 0, 0, 0); return dtl(d); })() : dtl(addDays(1, 9));
+  const base = (() => { const n = nowRounded(); if (!opts.date) return dtl(n); const d = new Date(opts.date); d.setHours(n.getHours(), n.getMinutes(), 0, 0); return dtl(d < new Date() ? n : d); })();
   F = { kind: 'rem', cat: opts.cat || CATS[0].k, dt: opts.dt || base, allowNone: false, prio: 'normal', rel: '' };
   const er = opts.edit ? S.quickReminders.find(x => x.id === opts.edit) : null;
   if (er) { Object.assign(F, { editId: er.id, cat: er.category || CATS[0].k, dt: er.reminderDateTime || base, prio: er.reminderPriority || 'normal', rel: er.birthdayRelation || '' }); opts = { ...opts, target: er.rawTarget || (er.birthdayRelation ? '' : er.target) || '', phone: er.phone || '', details: er.details || '' }; }
@@ -2288,8 +2292,20 @@ const Native = (() => {
     try {
       await LN.requestPermissions();
       try { await LN.createChannel({ id: 'przypomnienia', name: 'Przypomnienia', description: 'Telefony, przypomnienia, urodziny i zakupy', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#ff5a36' }); } catch (e) {}
+      try { await LN.registerActionTypes({ types: [
+        { id: 'z_tel', actions: [{ id: 'call', title: '📞 Zadzwoń' }, { id: 'done', title: '✓ Zrobione' }, { id: 'later', title: '⏰ Za godzinę' }] },
+        { id: 'bez_tel', actions: [{ id: 'done', title: '✓ Zrobione' }, { id: 'later', title: '⏰ Za godzinę' }] }
+      ] }); } catch (e) {}
       ready = true;
-      LN.addListener && LN.addListener('localNotificationActionPerformed', ev => { go('today'); const ex = ev && ev.notification && ev.notification.extra; const it = ex && items().find(x => x.id === ex.id); if (it && !it.done) setTimeout(() => showAlarm(it), 300); });
+      LN.addListener && LN.addListener('localNotificationActionPerformed', ev => {
+        const ex = (ev && ev.notification && ev.notification.extra) || {};
+        const it = ex.id && items().find(x => x.id === ex.id);
+        const act = ev && ev.actionId;
+        if (act === 'call' && ex.phone) { if (it && !it.done) toggleItem(it.id, it.src); window.location.href = 'tel:' + String(ex.phone).replace(/[^\d+]/g, ''); return; }
+        if (act === 'done') { if (it && !it.done) toggleItem(it.id, it.src); go('today'); toast('✓ Zrobione.'); return; }
+        if (act === 'later') { if (it) laterItem(it.id, it.src, 60); go('today'); return; }
+        go('today'); if (it && !it.done) setTimeout(() => showAlarm(it), 300);
+      });
       reschedule();
     } catch (e) {}
     autoContacts();
@@ -2317,12 +2333,13 @@ const Native = (() => {
       const now = Date.now(), until = now + 60 * 86400000;
       const list = items().filter(i => !i.done).filter(i => { const t = new Date(i.dt).getTime(); return t > now + 5000 && t < until; }).slice(0, 120);
       const wanted = list.map(i => ({
-        id: hash(i.id + '|' + i.dt),
+        id: hash('v2|' + i.id + '|' + i.dt),
         title: `${i.e} ${i.title}`,
         body: [i.sub, i.phone && `📞 ${i.phone}`].filter(Boolean).join(' · ') || 'Przypomnienie z aplikacji Dzień.',
         schedule: { at: new Date(i.dt), allowWhileIdle: true },
         channelId: 'przypomnienia',
-        extra: { id: i.id, src: i.src }
+        actionTypeId: i.phone ? 'z_tel' : 'bez_tel',
+        extra: { id: i.id, src: i.src, phone: i.phone || '' }
       }));
       const pend = await LN.getPending();
       const have = new Set((pend.notifications || []).map(n => +n.id));
@@ -2498,9 +2515,15 @@ const ACT = {
   },
   fday: t => {
     if (t.dataset.d === 'none') { F.dt = ''; }
-    else { const prev = F.dt ? new Date(F.dt) : null; F.dt = dtl(addDays(+t.dataset.d, prev ? prev.getHours() : 10, prev ? prev.getMinutes() : 0)); }
+    else {
+      const prev = F.dt ? new Date(F.dt) : nowRounded();
+      let d = addDays(+t.dataset.d, prev.getHours(), prev.getMinutes());
+      if (d < new Date()) d = nowRounded(+t.dataset.d > 0 ? 0 : 0);   // dziś godzina już minęła → teraz
+      F.dt = dtl(d);
+    }
     F.manual = true; const h = $('fHint'); if (h) h.textContent = ''; refreshWhen();
   },
+  ftimerel: t => { const d = nowRounded(); if (+t.dataset.m) { d.setTime(Date.now() + +t.dataset.m * 60000); d.setSeconds(0, 0); } F.dt = dtl(d); F.manual = true; const h = $('fHint'); if (h) h.textContent = ''; refreshWhen(); },
   ftime: t => { if (!F.dt) return; const d = new Date(F.dt); d.setHours(+t.dataset.t, 0, 0, 0); F.dt = dtl(d); F.manual = true; refreshWhen(); },
   fprio: t => { F.prio = t.dataset.p; document.querySelectorAll('#fPrio button').forEach(b => b.classList.toggle('on', b === t)); },
   fcat: t => setCat(t.dataset.k),
@@ -2627,6 +2650,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'fNotes') document.querySelectorAll('#fTags .tag').forEach(b => b.classList.toggle('on', e.target.value.includes(`• ${b.textContent.trim()}`)));
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'fTimeIn' && e.target.value) { const [hh, mm] = e.target.value.split(':').map(Number); const d = F.dt ? new Date(F.dt) : new Date(); d.setHours(hh, mm, 0, 0); F.dt = dtl(d); F.manual = true; const h = $('fHint'); if (h) h.textContent = ''; refreshWhen(); return; }
   if (e.target.id === 'vcfIn' && e.target.files?.[0]) {
     const f = e.target.files[0]; const rd = new FileReader();
     rd.onload = () => { const list = parseVcf(rd.result); const r = addContacts(list); toast(`📇 Wczytano ${list.length} kontaktów (nowe: ${r.added}). Wpisz imię, a podpowiem numer.`); sheetSettings(); };
