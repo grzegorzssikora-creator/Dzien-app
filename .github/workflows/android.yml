@@ -36,11 +36,9 @@ jobs:
           set -e
           RES=android/app/src/main/res
           rm -f $RES/mipmap-anydpi-v26/ic_launcher.xml $RES/mipmap-anydpi-v26/ic_launcher_round.xml
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            n=${d%%:*}; s=${d##*:}
+          for n in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             mkdir -p $RES/mipmap-$n
-            convert res/icon.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
-            convert res/icon.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
+            cp res/mipmap-$n/ic_launcher.png res/mipmap-$n/ic_launcher_round.png $RES/mipmap-$n/
             rm -f $RES/mipmap-$n/ic_launcher_foreground.png
           done
 
