@@ -1087,7 +1087,7 @@ async function pickContact(targetId, nameId) {
       if (nameId && c.name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = c.name; n.dispatchEvent(new Event('input', { bubbles: true })); if (nameId === 'fContact') F._contact = c.name; } }
       if (targetId === 'ePhone' && F.kind === 'client') { saveClient(); }
       toast(`📇 ${c.name}${tel ? ': ' + tel : ''}`);
-    } catch (e) { toast('Zezwól aplikacji na dostęp do kontaktów w ustawieniach telefonu.'); }
+    } catch (e) { toast(`Kontakty: ${(e && e.message) || 'brak dostępu'}. Sprawdź zgodę w ustawieniach telefonu.`); }
     return;
   }
   const supported = 'contacts' in navigator && 'select' in navigator.contacts;
@@ -1204,8 +1204,8 @@ function attachAc(nameId, telId) {
 }
 async function importContactsPicker() {
   if (Native.isNative && Native.hasContacts) {
-    try { toast('Wczytuję kontakty…'); const all = await Native.allContacts(); const r = addContacts(all); toast(`📇 Wczytano ${all.length} kontaktów (nowe: ${r.added}). Wpisz imię, a podpowiem numer.`); if (F.kind === 'settings') sheetSettings(); }
-    catch (e) { toast('Zezwól aplikacji na dostęp do kontaktów w ustawieniach telefonu.'); }
+    try { toast('Wczytuję kontakty…'); const all = await Native.allContacts(); const r = addContacts(all); try { localStorage.setItem('od-contacts-sync', String(Date.now())); } catch (e) {} toast(`📇 Wczytano ${all.length} kontaktów (nowe: ${r.added}). Wpisz imię, a podpowiem numer.`); if (F.kind === 'settings') sheetSettings(); }
+    catch (e) { toast(`Kontakty: ${(e && e.message) || 'brak dostępu'}. Zainstaluj najnowszą wersję aplikacji (⋯ Ustawienia).`); }
     return;
   }
   if (!('contacts' in navigator && 'select' in navigator.contacts)) { toast('Ta przeglądarka nie daje dostępu do kontaktów. Wczytaj plik .vcf albo otwórz aplikację w Chrome na Androidzie.'); return; }
@@ -2001,6 +2001,7 @@ function sheetSettings() {
       <span class="h" style="font-size:20px">🔔 Przypomnienia w telefonie</span>
       <p class="hint" id="exactInfo">Każda sprawa z datą dzwoni jak alarm: z wibracją, o czasie, także przy zamkniętej aplikacji.</p>
       <div class="acts"><button class="btn btn-ink" data-act="notiftest">🔔 Wyślij test za 10 s</button><button class="btn btn-soft" data-act="exactset">⏰ Dokładne alarmy</button></div>
+      <a class="btn btn-soft" href="https://github.com/grzegorzssikora-creator/dzien-app/releases/latest/download/Dzien.apk">⬇️ Pobierz najnowszą wersję aplikacji</a>
     </div>` : `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--lime);color:#17150f">
       <span class="h" style="font-size:20px">📲 Aplikacja Android</span>
       <p style="margin:0;font-weight:600;font-size:14px">Przypomnienia z wibracją o czasie, także przy zamkniętej aplikacji, wszystkie kontakty jednym dotknięciem i dyktowanie.</p>
@@ -2230,6 +2231,18 @@ const Native = (() => {
       ready = true;
       LN.addListener && LN.addListener('localNotificationActionPerformed', () => { go('today'); });
       reschedule();
+    } catch (e) {}
+    autoContacts();
+  }
+  async function autoContacts() {
+    if (!CT) return;
+    try {
+      let last = 0; try { last = +localStorage.getItem('od-contacts-sync') || 0; } catch (e) {}
+      if (S.contacts.length && Date.now() - last < 7 * 86400000) return;
+      const st = CT.checkPermissions ? await CT.checkPermissions() : null;
+      if (st && st.contacts !== 'granted') return;
+      const all = await allContacts();
+      if (all && all.length) { const r = addContacts(all); try { localStorage.setItem('od-contacts-sync', String(Date.now())); } catch (e) {} if (r.added) toast(`📇 Wczytano kontakty z telefonu (${all.length}). Wpisz imię, a podpowiem numer.`); }
     } catch (e) {}
   }
   async function exactStatus() {
