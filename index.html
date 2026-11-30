@@ -324,6 +324,18 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .ac-list b{display:block;font-weight:800;font-size:15px}
 .ac-list small{color:var(--mute);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
 .ac-list .src{margin-left:auto;font-size:11px;font-weight:800;color:var(--mute)}
+.alarm{position:fixed;inset:0;z-index:85;background:rgba(10,9,7,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(24px + env(safe-area-inset-bottom));animation:pop .25s ease}
+.alarm-card{width:100%;max-width:480px;border-radius:30px;padding:22px;color:#17150f;box-shadow:0 30px 60px -20px rgba(0,0,0,.7);display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
+.alarm-card .deco{position:absolute;right:-16px;top:-20px;font-size:110px;opacity:.18;transform:rotate(12deg)}
+.alarm-card .kick{font-weight:800;font-size:13px;display:flex;gap:8px;align-items:center}
+.alarm-card .kick b{background:#17150f;color:var(--lime);padding:3px 9px;border-radius:99px;font-size:12px}
+.alarm-card .t{font-family:Archivo,sans-serif;font-weight:900;font-size:clamp(28px,8vw,38px);line-height:1.05;letter-spacing:-.02em;overflow-wrap:anywhere}
+.alarm-card .s{font-weight:700;font-size:15px;opacity:.75}
+.alarm-card .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.alarm-card .acts .wide{grid-column:1/-1}
+.alarm-card .more{font-weight:800;font-size:13px;text-align:center;opacity:.7;padding:6px}
+@keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(4deg)}}
+.alarm-card .bell{display:inline-block;animation:ring 1s ease 3}
 /* toast */
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:80;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:18px;font-weight:800;font-size:14px;box-shadow:0 14px 30px -10px rgba(0,0,0,.5);transition:transform .25s;width:max-content;max-width:min(440px,calc(100% - 24px));display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .toast.on{transform:translate(-50%,0)}
@@ -2277,7 +2289,7 @@ const Native = (() => {
       await LN.requestPermissions();
       try { await LN.createChannel({ id: 'przypomnienia', name: 'Przypomnienia', description: 'Telefony, przypomnienia, urodziny i zakupy', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#ff5a36' }); } catch (e) {}
       ready = true;
-      LN.addListener && LN.addListener('localNotificationActionPerformed', () => { go('today'); });
+      LN.addListener && LN.addListener('localNotificationActionPerformed', ev => { go('today'); const ex = ev && ev.notification && ev.notification.extra; const it = ex && items().find(x => x.id === ex.id); if (it && !it.done) setTimeout(() => showAlarm(it), 300); });
       reschedule();
     } catch (e) {}
     autoContacts();
@@ -2401,6 +2413,10 @@ const ACT = {
     setTimeout(() => $('qtyIn')?.select(), 300);
   },
   qtypick: t => { $('qtyIn').value = t.textContent.trim(); },
+  alarmdone: () => { const a = $('alarm'); if (a) { const it = items().find(x => x.id === a.dataset.id); if (it && !it.done) toggleItem(a.dataset.id, a.dataset.src); } closeAlarm(); toast('✓ Zrobione.'); },
+  alarmlater: t => { const a = $('alarm'); if (a) laterItem(a.dataset.id, a.dataset.src, t.dataset.m === 'tomorrow' ? 'tomorrow' : +t.dataset.m); closeAlarm(); },
+  alarmclose: () => closeAlarm(),
+  alarmcall: () => setTimeout(closeAlarm, 300),
   edititem: t => {
     const id = t.dataset.id, src = t.dataset.src;
     if (src === 'visit') { closeSheet(); setTimeout(() => sheetVisit({ editVisit: id }), 40); }
@@ -2654,6 +2670,39 @@ function setTheme(dark) {
   setTheme(dark);
 })();
 
+/* duża karta przypomnienia w aplikacji (z wibracją) */
+const ALARM_Q = [];
+function showAlarm(i) {
+  if (!i) return;
+  if ($('alarm')) { if (!ALARM_Q.some(x => x.id === i.id)) ALARM_Q.push(i); const m = document.querySelector('#alarm .more'); if (m) m.textContent = `+ jeszcze ${ALARM_Q.length}`; return; }
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
+  const tel = telHref(i.phone);
+  const el = document.createElement('div'); el.id = 'alarm'; el.className = 'alarm'; el.dataset.id = i.id; el.dataset.src = i.src;
+  const late = new Date(i.dt) < new Date(Date.now() - 15 * 60000);
+  el.innerHTML = `<div class="alarm-card" style="background:${i.color || 'var(--lime)'}">
+    <span class="deco">${esc(i.e)}</span>
+    <div class="kick"><b><span class="bell">🔔</span> ${late ? 'ZALEGŁE' : 'PRZYPOMNIENIE'}</b>${esc(when(i.dt))}</div>
+    <div class="t">${esc(i.e)} ${esc(i.title)}</div>
+    ${i.sub ? `<div class="s">${esc(i.sub)}</div>` : ''}
+    <div class="acts">
+      ${tel ? `<a class="btn btn-ink wide" href="tel:${esc(tel)}" data-act="alarmcall">📞 Zadzwoń ${esc(i.phone)}</a>` : ''}
+      <button class="btn ${tel ? 'btn-line' : 'btn-ink wide'}" data-act="alarmdone">✓ Zrobione</button>
+      ${i.yearly ? '' : `<button class="btn btn-line" data-act="alarmlater" data-m="60">⏰ Za godzinę</button><button class="btn btn-line" data-act="alarmlater" data-m="tomorrow">🌅 Jutro rano</button>`}
+      <button class="btn btn-line" data-act="alarmclose">Zamknij</button>
+    </div>
+    <div class="more">${ALARM_Q.length ? `+ jeszcze ${ALARM_Q.length}` : ''}</div>
+  </div>`;
+  document.body.appendChild(el);
+}
+function closeAlarm() { $('alarm')?.remove(); const n = ALARM_Q.shift(); if (n) setTimeout(() => showAlarm(n), 250); }
+function laterItem(id, src, minutes) {
+  const d = minutes === 'tomorrow' ? addDays(1, 9) : new Date(Date.now() + minutes * 60000);
+  const set = o => { if (o) { o[src === 'shop' ? 'due' : 'reminderDateTime'] = dtl(d); if (src !== 'shop') o.reminderCompleted = false; else o.completed = false; } };
+  if (src === 'visit') set(S.visits.find(x => x.id === id));
+  else if (src === 'rem') set(S.quickReminders.find(x => x.id === id.split('@')[0]));
+  else if (src === 'shop') set(S.shoppingLists.find(x => x.id === id));
+  save(); render(); toast(`Przypomnę ${when(dtl(d))}.`);
+}
 function checkDue() {
   let seen = []; try { seen = JSON.parse(localStorage.getItem('od-notified') || '[]'); } catch (e) {}
   const now = Date.now(); let changed = false;
@@ -2662,8 +2711,8 @@ function checkDue() {
     const key = `${i.id}|${i.dt}`; if (seen.includes(key)) return;
     seen.push(key); changed = true;
     if (now - t < 12 * 3600000) {
-      toast(`⏰ ${i.e} ${i.title}`);
-      try { if ('Notification' in window && Notification.permission === 'granted') new Notification(`${i.e} ${i.title}`, { body: i.sub || '' }); } catch (e) {}
+      showAlarm(i);
+      try { if (!Native.isNative && document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${i.e} ${i.title}`, { body: i.sub || '' }); } catch (e) {}
     }
   });
   if (changed) { try { localStorage.setItem('od-notified', JSON.stringify(seen.slice(-300))); } catch (e) {} }
@@ -2671,6 +2720,7 @@ function checkDue() {
 load();
 render();
 setTimeout(checkDue, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkDue, 600); });
 Cloud.init();
 Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
