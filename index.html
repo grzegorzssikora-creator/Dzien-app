@@ -413,6 +413,7 @@ function save(fromCloud) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Nie udało się zapisać na tym urządzeniu.'); }
   if (!fromCloud && typeof Cloud !== 'undefined') Cloud.changed();
+  if (typeof Native !== 'undefined') Native.changed();
 }
 function ensureLists() {
   if (!S.shoppingLists.length) S.shoppingLists.push({ id: uid('list'), name: 'Zakupy', due: '', completed: false, createdAt: new Date().toISOString() });
@@ -1076,6 +1077,19 @@ function telInput(id, value, ph, nameId) {
   return `<div class="telwrap"><input class="inp" id="${id}" type="tel" inputmode="tel" placeholder="${ph}" value="${esc(value || '')}"><button type="button" class="pick-c" data-act="pickcontact" data-target="${id}" ${nameId ? `data-name="${nameId}"` : ''} aria-label="Wybierz z kontaktów w telefonie">📇</button></div>`;
 }
 async function pickContact(targetId, nameId) {
+  if (Native.isNative && Native.hasContacts) {
+    try {
+      const c = await Native.pickContact(); if (!c) return;
+      const tel = telFmt(c.tel[0] || '');
+      addContacts([{ name: c.name, tel: c.tel }]);
+      const el = $(targetId); if (el && tel) { el.value = tel; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (targetId === 'fPhone') F._phone = tel;
+      if (nameId && c.name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = c.name; n.dispatchEvent(new Event('input', { bubbles: true })); if (nameId === 'fContact') F._contact = c.name; } }
+      if (targetId === 'ePhone' && F.kind === 'client') { saveClient(); }
+      toast(`📇 ${c.name}${tel ? ': ' + tel : ''}`);
+    } catch (e) { toast('Zezwól aplikacji na dostęp do kontaktów w ustawieniach telefonu.'); }
+    return;
+  }
   const supported = 'contacts' in navigator && 'select' in navigator.contacts;
   if (!supported) { toast('Ta przeglądarka nie daje dostępu do kontaktów. Otwórz aplikację w Chrome na Androidzie.'); return; }
   try {
@@ -1189,6 +1203,11 @@ function attachAc(nameId, telId) {
   });
 }
 async function importContactsPicker() {
+  if (Native.isNative && Native.hasContacts) {
+    try { toast('Wczytuję kontakty…'); const all = await Native.allContacts(); const r = addContacts(all); toast(`📇 Wczytano ${all.length} kontaktów (nowe: ${r.added}). Wpisz imię, a podpowiem numer.`); if (F.kind === 'settings') sheetSettings(); }
+    catch (e) { toast('Zezwól aplikacji na dostęp do kontaktów w ustawieniach telefonu.'); }
+    return;
+  }
   if (!('contacts' in navigator && 'select' in navigator.contacts)) { toast('Ta przeglądarka nie daje dostępu do kontaktów. Wczytaj plik .vcf albo otwórz aplikację w Chrome na Androidzie.'); return; }
   try {
     const res = await navigator.contacts.select(['name', 'tel'], { multiple: true });
@@ -1557,7 +1576,9 @@ function quickGo(text) {
     const cat = /urodzin/.test(low) ? '🎂 Urodziny' : /zabrac/.test(low) ? '🎒 Zabrać' : /ofert/.test(low) ? '📄 Wysłać ofertę' : /spotkan|wrocic/.test(low) ? '🔄 Spotkanie / Wrócić' : /zadzwon|telefon/.test(low) ? '📞 Zadzwonić do' : '📌 Inne przypomnienie';
     const target = text.replace(/^(przypomnij mi|przypomnij|pamiętaj o|pamiętaj)\s*/i, '').replace(/(zadzwonić do|zadzwoń do|oddzwonić do|oddzwoń do|zadzwonić|zadzwoń|urodziny|urodzinach|zabrać|wyślij ofertę do|wysłać ofertę do)\s*/i, '').replace(/\b\d{1,2}\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\b/i, '')
       .replace(/(?:\+48\s*)?\d{3}[\s-]?\d{3}[\s-]?\d{3}/, '').replace(/\b(dziś|dzisiaj|jutro|pojutrze|za\s+\S+\s+\S+|w\s+\S+|o\s+(godz\S*\s+)?\d{1,2}(:\d{2})?)\b/gi, '').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
-    closeSheet(); setTimeout(() => sheetRemember({ cat, target, phone, dt: dt || undefined, details: text }), 50); return;
+    let tgt = target, ph = phone;
+    if (target && !/zabrac/.test(low)) { const hit = acMatches(target.slice(0, Math.max(3, target.length - 2)))[0]; if (hit && norm(hit.name).slice(0, 3) === norm(target).slice(0, 3)) { tgt = hit.name; if (!ph && hit.tel) ph = hit.tel; } }
+    closeSheet(); setTimeout(() => sheetRemember({ cat, target: tgt, phone: ph, dt: dt || undefined, details: text }), 50); return;
   }
   const client = [...S.clients].sort((a, b) => b.name.length - a.name.length).find(c => c.name && low.includes(norm(c.name))) || mentionedClients(text)[0];
   let status = '';
@@ -1608,9 +1629,20 @@ function sheetVoice() {
     </div></div>
   </div>
   <div class="sh-foot"><button class="btn btn-ink btn-big" data-act="vgo">Wykonaj →</button></div>`);
-  if (SR && !window.__micBlocked) startListening(); else { const h = $('vHeard'); if (h && SR) h.innerHTML = '🔒 To okno blokuje mikrofon.<br><span style="font-size:14px">Dotknij pola poniżej i naciśnij 🎙️ na klawiaturze telefonu.</span>'; setTimeout(() => $('qText')?.focus(), 300); }
+  if ((SR || (Native.isNative && Native.hasSpeech)) && !window.__micBlocked) startListening(); else { const h = $('vHeard'); if (h && SR) h.innerHTML = '🔒 To okno blokuje mikrofon.<br><span style="font-size:14px">Dotknij pola poniżej i naciśnij 🎙️ na klawiaturze telefonu.</span>'; setTimeout(() => $('qText')?.focus(), 300); }
 }
 function startListening() {
+  if (Native.isNative && Native.hasSpeech) {
+    const orb = $('vOrb'), heard = $('vHeard');
+    orb?.classList.add('on'); if (heard) { heard.textContent = 'Słucham…'; heard.classList.remove('dim'); }
+    Native.listen().then(t => {
+      orb?.classList.remove('on');
+      if (!t) { if (heard) { heard.textContent = 'Nic nie usłyszałem. Dotknij mikrofonu i spróbuj jeszcze raz.'; heard.classList.add('dim'); } return; }
+      if (heard) heard.textContent = t; const ta = $('qText'); if (ta) ta.value = t;
+      setTimeout(() => runCommand(t), 450);
+    }).catch(() => { orb?.classList.remove('on'); if (heard) { heard.textContent = 'Mikrofon niedostępny. Zezwól aplikacji na mikrofon w ustawieniach telefonu.'; heard.classList.add('dim'); } });
+    return;
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const orb = $('vOrb'), heard = $('vHeard');
   if (!SR) { toast('Dyktowanie nie działa w tym oknie. Użyj mikrofonu na klawiaturze.'); $('qText')?.focus(); return; }
@@ -1960,14 +1992,23 @@ function sheetSettings() {
     <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
       <span class="h" style="font-size:20px">📇 Kontakty z telefonu</span>
       <p class="hint">W aplikacji: <b style="color:var(--ink)">${S.contacts.length}</b>. Wczytaj je raz, a przy wpisywaniu imienia (np. „brat”) od razu podpowiem numer.</p>
-      <button class="btn btn-ink" data-act="impcontacts">📇 Wybierz kontakty z telefonu</button>
+      <button class="btn btn-ink" data-act="impcontacts">${Native.isNative ? '📇 Wczytaj wszystkie kontakty z telefonu' : '📇 Wybierz kontakty z telefonu'}</button>
       <p class="hint">W oknie kontaktów zaznacz wiele osób naraz i dotknij „Gotowe”. Chcesz wszystkie? Szybciej: w aplikacji Kontakty → Ustawienia → Eksportuj do pliku .vcf, a potem:</p>
       <label class="btn btn-soft" style="cursor:pointer">📄 Wczytaj plik .vcf<input type="file" id="vcfIn" accept=".vcf,text/vcard,text/x-vcard" style="display:none"></label>
       ${S.contacts.length ? `<button class="btn btn-soft" data-act="delcontacts">Usuń kontakty z aplikacji</button>` : ''}
     </div>
-    <div><span class="lab">Powiadomienia</span>
+    ${Native.isNative ? `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <span class="h" style="font-size:20px">🔔 Przypomnienia w telefonie</span>
+      <p class="hint" id="exactInfo">Każda sprawa z datą dzwoni jak alarm: z wibracją, o czasie, także przy zamkniętej aplikacji.</p>
+      <div class="acts"><button class="btn btn-ink" data-act="notiftest">🔔 Wyślij test za 10 s</button><button class="btn btn-soft" data-act="exactset">⏰ Dokładne alarmy</button></div>
+    </div>` : `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--lime);color:#17150f">
+      <span class="h" style="font-size:20px">📲 Aplikacja Android</span>
+      <p style="margin:0;font-weight:600;font-size:14px">Przypomnienia z wibracją o czasie, także przy zamkniętej aplikacji, wszystkie kontakty jednym dotknięciem i dyktowanie.</p>
+      <a class="btn btn-ink" href="https://github.com/grzegorzssikora-creator/dzien-app/releases/latest/download/Dzien.apk">⬇️ Pobierz Dzien.apk</a>
+    </div>
+    <div><span class="lab">Powiadomienia w przeglądarce</span>
       <p class="hint" style="margin-bottom:8px">Gdy aplikacja jest otwarta, sprawdza co 30 sekund, czy coś nie wypadło, i pokazuje komunikat.</p>
-      <button class="btn btn-soft btn-big" data-act="notif">🔔 Włącz powiadomienia systemowe</button></div>
+      <button class="btn btn-soft btn-big" data-act="notif">🔔 Włącz powiadomienia systemowe</button></div>`}
     <div><span class="lab">Kopia zapasowa</span>
       <p class="hint" style="margin-bottom:8px">Dane są tylko w tej przeglądarce. Skopiuj kopię i zachowaj ją np. w notatkach albo w mailu do siebie.</p>
       <button class="btn btn-ink btn-big" data-act="copybackup">📋 Skopiuj kopię zapasową</button></div>
@@ -2173,6 +2214,81 @@ async function gateSubmit(mode, btn) {
   } catch (e) { showGate(mode, authError(e), 'err'); }
 }
 
+/* ================= APLIKACJA ANDROID (Capacitor): alarmy, kontakty, mikrofon ================= */
+const Native = (() => {
+  const cap = window.Capacitor;
+  const isNative = !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  const P = isNative ? (cap.Plugins || {}) : {};
+  const LN = P.LocalNotifications, CT = P.Contacts, SR = P.SpeechRecognition;
+  let ready = false, timer = null;
+  const hash = str => { let x = 0; for (const ch of String(str)) x = (x * 31 + ch.charCodeAt(0)) | 0; return (Math.abs(x) % 2000000000) + 1; };
+  async function init() {
+    if (!isNative || !LN) return;
+    try {
+      await LN.requestPermissions();
+      try { await LN.createChannel({ id: 'przypomnienia', name: 'Przypomnienia', description: 'Telefony, przypomnienia, urodziny i zakupy', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#ff5a36' }); } catch (e) {}
+      ready = true;
+      LN.addListener && LN.addListener('localNotificationActionPerformed', () => { go('today'); });
+      reschedule();
+    } catch (e) {}
+  }
+  async function exactStatus() {
+    if (!LN || !LN.checkExactNotificationSetting) return 'granted';
+    try { const r = await LN.checkExactNotificationSetting(); return r.exact_alarm || 'granted'; } catch (e) { return 'granted'; }
+  }
+  async function openExactSettings() { try { await LN.changeExactNotificationSetting(); } catch (e) { toast('Otwórz Ustawienia telefonu → Aplikacje → Dzień. → Alarmy i przypomnienia.'); } }
+  /* wszystkie przyszłe sprawy (60 dni, max 120) jako alarmy telefonu */
+  async function reschedule() {
+    if (!ready) return;
+    try {
+      const now = Date.now(), until = now + 60 * 86400000;
+      const list = items().filter(i => !i.done).filter(i => { const t = new Date(i.dt).getTime(); return t > now + 5000 && t < until; }).slice(0, 120);
+      const wanted = list.map(i => ({
+        id: hash(i.id + '|' + i.dt),
+        title: `${i.e} ${i.title}`,
+        body: [i.sub, i.phone && `📞 ${i.phone}`].filter(Boolean).join(' · ') || 'Przypomnienie z aplikacji Dzień.',
+        schedule: { at: new Date(i.dt), allowWhileIdle: true },
+        channelId: 'przypomnienia',
+        extra: { id: i.id, src: i.src }
+      }));
+      const pend = await LN.getPending();
+      const have = new Set((pend.notifications || []).map(n => +n.id));
+      const want = new Set(wanted.map(n => n.id));
+      const cancel = [...have].filter(id => !want.has(id)).map(id => ({ id }));
+      if (cancel.length) await LN.cancel({ notifications: cancel });
+      const add = wanted.filter(n => !have.has(n.id));
+      if (add.length) await LN.schedule({ notifications: add });
+    } catch (e) {}
+  }
+  function changed() { if (!ready) return; clearTimeout(timer); timer = setTimeout(reschedule, 800); }
+  async function test() {
+    if (!ready) { await init(); }
+    try { await LN.schedule({ notifications: [{ id: 7, title: '🔔 Test przypomnienia', body: 'Tak będą wyglądać przypomnienia z aplikacji Dzień.', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'przypomnienia' }] }); toast('Za 10 sekund przyjdzie testowe przypomnienie. Możesz zamknąć aplikację.'); }
+    catch (e) { toast('Nie udało się zaplanować testu. Sprawdź zgodę na powiadomienia.'); }
+  }
+  async function pickContact() {
+    if (!CT) return null;
+    try { await CT.requestPermissions(); } catch (e) {}
+    const r = await CT.pickContact({ projection: { name: true, phones: true } });
+    const c = r && r.contact; if (!c) return null;
+    return { name: (c.name && (c.name.display || [c.name.given, c.name.family].filter(Boolean).join(' '))) || '', tel: (c.phones || []).map(p => p.number).filter(Boolean) };
+  }
+  async function allContacts() {
+    if (!CT) return null;
+    const perm = await CT.requestPermissions();
+    if (perm && perm.contacts && perm.contacts !== 'granted') throw new Error('perm');
+    const r = await CT.getContacts({ projection: { name: true, phones: true } });
+    return (r.contacts || []).map(c => ({ name: (c.name && (c.name.display || [c.name.given, c.name.family].filter(Boolean).join(' '))) || '', tel: (c.phones || []).map(p => p.number).filter(Boolean) }));
+  }
+  async function listen() {
+    if (!SR) return null;
+    try { await SR.requestPermissions(); } catch (e) {}
+    const r = await SR.start({ language: 'pl-PL', maxResults: 1, prompt: 'Powiedz, co zrobić', partialResults: false, popup: true });
+    return (r && r.matches && r.matches[0]) || '';
+  }
+  return { isNative, init, reschedule, changed, test, exactStatus, openExactSettings, pickContact, allContacts, listen, get hasSpeech() { return !!SR; }, get hasContacts() { return !!CT; } };
+})();
+
 /* ================= ZDARZENIA ================= */
 const ACT = {
   back: () => appBack(),
@@ -2266,6 +2382,8 @@ const ACT = {
   cloudsync: async t => { t.textContent = '🔄 …'; await Cloud.sync(); sheetSettings(); },
   cloudout: async () => { await Cloud.signOut(); try { localStorage.removeItem('od-skip-login'); } catch (e) {} closeSheet(); showGate('login', 'Wylogowano. Dane zostały też na tym telefonie.', 'ok'); },
   impcontacts: () => importContactsPicker(),
+  notiftest: () => Native.test(),
+  exactset: () => Native.openExactSettings(),
   delcontacts: t => { if (!sure(t, 'Na pewno usunąć kontakty z aplikacji?')) return; S.contacts = []; save(); sheetSettings(); toast('Usunięto kontakty z aplikacji (w telefonie zostają).'); },
   notif: async () => {
     if (!('Notification' in window)) { toast('To okno nie obsługuje powiadomień systemowych.'); return; }
@@ -2469,6 +2587,8 @@ load();
 render();
 setTimeout(checkDue, 1500);
 Cloud.init();
+Native.init();
+if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 30000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 setInterval(() => { if (!$('sheet').classList.contains('on') && UI.tab === 'today') render(); }, 60000);
