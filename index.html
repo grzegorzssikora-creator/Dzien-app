@@ -317,6 +317,13 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .telwrap .inp{padding-right:58px}
 .telwrap .pick-c{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:44px;height:40px;border-radius:12px;background:var(--soft);font-size:19px;display:grid;place-items:center}
 .telwrap .pick-c:active{transform:translateY(-50%) scale(.94)}
+.ac{position:relative}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border-radius:18px;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);overflow:hidden;max-height:280px;overflow-y:auto}
+.ac-list button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 14px}
+.ac-list button+button{border-top:1px solid var(--line)}
+.ac-list b{display:block;font-weight:800;font-size:15px}
+.ac-list small{color:var(--mute);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.ac-list .src{margin-left:auto;font-size:11px;font-weight:800;color:var(--mute)}
 /* toast */
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:80;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:18px;font-weight:800;font-size:14px;box-shadow:0 14px 30px -10px rgba(0,0,0,.5);transition:transform .25s;width:max-content;max-width:min(440px,calc(100% - 24px));display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .toast.on{transform:translate(-50%,0)}
@@ -360,7 +367,7 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 {
 /* ================= DANE ================= */
 const STORAGE_KEY = 'organizacja_dnia_crm_v1';
-const S = { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], activeShoppingListId: null, plans: [], routeStart: null };
+const S = { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], activeShoppingListId: null, plans: [], routeStart: null, contacts: [] };
 const UI = { tab: 'today', clientFilter: 'ALL', clientQuery: '', clientSub: 'list', remFilter: 'pending', rep: null, calY: new Date().getFullYear(), calM: new Date().getMonth(), calSel: null };
 let F = {}; // stan otwartego formularza
 
@@ -397,7 +404,7 @@ function load() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const p = JSON.parse(raw);
-    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans'].forEach(k => { if (Array.isArray(p[k])) S[k] = p[k]; });
+    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans', 'contacts'].forEach(k => { if (Array.isArray(p[k])) S[k] = p[k]; });
     if (p.activeShoppingListId) S.activeShoppingListId = p.activeShoppingListId;
     if (p.routeStart && typeof p.routeStart === 'object') S.routeStart = p.routeStart;
   } catch (e) {}
@@ -1020,7 +1027,7 @@ try {
 } catch (e) {}
 
 /* ================= ARKUSZE ================= */
-function openSheet(html) { const s = $('sheet'); s.innerHTML = html; s.scrollTop = 0; s.classList.add('on'); $('scrim').classList.add('on'); }
+function openSheet(html) { const s = $('sheet'); s.innerHTML = html; s.scrollTop = 0; s.classList.add('on'); $('scrim').classList.add('on'); setTimeout(() => [['fTarget', 'fRemPhone'], ['fContact', 'fPhone'], ['eContact', 'ePhone']].forEach(([a, b]) => { if ($(a)) attachAc(a, b); }), 0); }
 function closeSheet() { $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); F = {}; }
 const head = (title) => `<div class="sh-head"><span class="h">${title}</span><button class="ib" data-act="close" aria-label="Zamknij">✕</button></div>`;
 
@@ -1078,9 +1085,13 @@ async function pickContact(targetId, nameId) {
     const tels = (c.tel || []).map(t => String(t).trim()).filter(Boolean);
     const name = (c.name || [])[0] || '';
     const fmt = t => { const d = t.replace(/[^\d+]/g, ''); const m = d.match(/^(?:\+?48)?(\d{3})(\d{3})(\d{3})$/); return m ? `${m[1]} ${m[2]} ${m[3]}` : t; };
+    addContacts([{ name, tel: tels }]);
     const apply = raw => {
       const tel = fmt(raw);
-      const el = $(targetId); if (el) { el.value = tel; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      const el = $(targetId);
+      if (!el) { toast(`📇 ${name}: ${tel}. Otwórz formularz ponownie i wpisz „${name.split(' ')[0]}”, podpowiem numer.`); return; }
+      el.value = tel; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+      try { el.focus({ preventScroll: true }); el.blur(); } catch (e) {}
       if (targetId === 'fPhone') F._phone = tel;
       if (nameId && name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = name; n.dispatchEvent(new Event('input', { bubbles: true })); if (nameId === 'fContact') F._contact = name; } }
       // w karcie klienta numer zapisuje się od razu, bez osobnego „Zapisz zmiany”
@@ -1096,6 +1107,85 @@ async function pickContact(targetId, nameId) {
     document.body.appendChild(box);
     box.addEventListener('click', e => { const b = e.target.closest('[data-tel]'); if (b) { apply(b.dataset.tel); box.remove(); } });
     setTimeout(() => document.addEventListener('click', function off(e) { if (!box.contains(e.target)) { box.remove(); document.removeEventListener('click', off); } }), 50);
+  } catch (e) { toast('Nie udało się otworzyć kontaktów.'); }
+}
+
+/* ----- KSIĄŻKA KONTAKTÓW W APLIKACJI (import z telefonu) + podpowiedzi przy wpisywaniu ----- */
+function telFmt(t) { const d = String(t || '').replace(/[^\d+]/g, ''); const m = d.match(/^(?:\+?48)?(\d{3})(\d{3})(\d{3})$/); return m ? `${m[1]} ${m[2]} ${m[3]}` : String(t || '').trim(); }
+function addContacts(list) {
+  let added = 0, updated = 0;
+  list.forEach(c => {
+    const name = String(c.name || '').trim(); const tels = [...new Set((c.tel || []).map(telFmt).filter(Boolean))];
+    if (!name && !tels.length) return;
+    const ex = S.contacts.find(x => norm(x.name) === norm(name) && name);
+    if (ex) { const before = ex.tel.length; ex.tel = [...new Set([...ex.tel, ...tels])]; if (ex.tel.length !== before) updated++; }
+    else { S.contacts.push({ id: uid('kon'), name: name || tels[0], tel: tels }); added++; }
+  });
+  save();
+  return { added, updated };
+}
+function parseVcf(text) {
+  const qp = v => { try { return decodeURIComponent(v.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, '%$1')); } catch (e) { return v; } };
+  const lines = String(text).replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  const out = []; let cur = null;
+  lines.forEach(l => {
+    if (/^BEGIN:VCARD/i.test(l)) cur = { name: '', n: '', tel: [] };
+    else if (/^END:VCARD/i.test(l)) { if (cur) out.push({ name: cur.name || cur.n, tel: cur.tel }); cur = null; }
+    else if (cur) {
+      const i = l.indexOf(':'); if (i < 0) return;
+      const key = l.slice(0, i), val0 = l.slice(i + 1);
+      const val = /QUOTED-PRINTABLE/i.test(key) ? qp(val0) : val0;
+      if (/^FN\b/i.test(key)) cur.name = val.trim();
+      else if (/^N\b/i.test(key)) { const p = val.split(';'); cur.n = [p[1], p[0]].filter(Boolean).join(' ').trim(); }
+      else if (/^(item\d+\.)?TEL\b/i.test(key)) cur.tel.push(val.trim());
+    }
+  });
+  return out;
+}
+/* podpowiedzi: kontakty z telefonu + klienci z bazy */
+function acMatches(q) {
+  const n = norm(q); if (n.length < 2) return [];
+  const res = [];
+  S.contacts.forEach(c => { const cn = norm(c.name); if (cn.includes(n) || cn.split(/\s+/).some(w => w.startsWith(n))) (c.tel.length ? c.tel : ['']).forEach(t => res.push({ name: c.name, tel: t, src: '📇', score: cn.startsWith(n) ? 0 : 1 })); });
+  S.clients.forEach(c => { if (norm(c.name).includes(n)) res.push({ name: c.name, tel: c.phone || '', src: '🏪 klient', score: 2 }); if (c.contact && norm(c.contact).includes(n)) res.push({ name: c.contact, tel: c.phone || '', src: '🏪 ' + c.name, score: 2 }); });
+  const seen = new Set();
+  return res.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, 'pl')).filter(r => { const k = norm(r.name) + '|' + r.tel; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 7);
+}
+/* dołącza podpowiedzi do pola z imieniem; wybór wpisuje imię i numer */
+function attachAc(nameId, telId) {
+  const inp = $(nameId); if (!inp || inp.dataset.ac) return;
+  inp.dataset.ac = '1'; inp.setAttribute('autocomplete', 'off'); inp.removeAttribute('list');
+  const wrap = document.createElement('div'); wrap.className = 'ac';
+  inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+  const box = document.createElement('div'); box.className = 'ac-list hidden'; wrap.appendChild(box);
+  let items = [];
+  const show = () => {
+    items = acMatches(inp.value);
+    if (!items.length) { box.classList.add('hidden'); return; }
+    box.innerHTML = items.map((r, i) => `<button type="button" data-i="${i}"><span class="av" style="background:${colorFor(r.name)};width:36px;height:36px;border-radius:12px;font-size:13px">${esc(initials(r.name))}</span><span><b>${esc(r.name)}</b><small>${esc(r.tel || 'bez numeru')}</small></span><span class="src">${esc(r.src)}</span></button>`).join('');
+    box.classList.remove('hidden');
+  };
+  inp.addEventListener('input', show);
+  inp.addEventListener('focus', show);
+  inp.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 200));
+  box.addEventListener('mousedown', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return; e.preventDefault();
+    const r = items[+b.dataset.i];
+    inp.value = r.name; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    const t = $(telId); if (t && r.tel) { t.value = r.tel; t.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (telId === 'fPhone') { F._phone = r.tel; F._contact = r.name; }
+    box.classList.add('hidden');
+    toast(`📇 ${r.name}${r.tel ? ': ' + r.tel : ''}`);
+  });
+}
+async function importContactsPicker() {
+  if (!('contacts' in navigator && 'select' in navigator.contacts)) { toast('Ta przeglądarka nie daje dostępu do kontaktów. Wczytaj plik .vcf albo otwórz aplikację w Chrome na Androidzie.'); return; }
+  try {
+    const res = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+    if (!res || !res.length) return;
+    const r = addContacts(res.map(c => ({ name: (c.name || [])[0] || '', tel: c.tel || [] })));
+    toast(`📇 Dodano ${r.added} kontaktów${r.updated ? `, uzupełniono ${r.updated}` : ''}. Wpisz imię, a podpowiem numer.`);
+    if (F.kind === 'settings') sheetSettings();
   } catch (e) { toast('Nie udało się otworzyć kontaktów.'); }
 }
 
@@ -1144,6 +1234,7 @@ function sheetVisit(opts = {}) {
   <div class="sh-foot"><button class="btn btn-ink btn-big" data-act="savevisit">✓ Zapisz wizytę</button></div>`);
   renderClientBox();
   setStatus(F.status);
+  attachAc('fContact', 'fPhone');
   if (opts.prefill) applyPrefill(opts.prefill);
   if (F.clientId) fillFromClient(F.clientId);
 }
@@ -1165,6 +1256,7 @@ function renderClientBox() {
     if (st) st.classList.remove('hidden');
     const inp = $('fName');
     inp.addEventListener('input', () => { F._name = inp.value; suggest(); });
+    setTimeout(() => attachAc('fContact', 'fPhone'), 0);
   }
 }
 function suggest() {
@@ -1260,6 +1352,7 @@ function sheetRemember(opts = {}) {
   </form>
   <div class="sh-foot"><button class="btn btn-ink btn-big" data-act="saverem">✓ Zapisz przypomnienie</button></div>`);
   setCat(F.cat); refreshWhen();
+  attachAc('fTarget', 'fRemPhone');
   $('fTarget').addEventListener('change', e => {
     const c = S.clients.find(x => norm(x.name) === norm(e.target.value));
     const ph = $('fRemPhone'); if (c && c.phone && ph && !ph.value.trim()) ph.value = c.phone;
@@ -1852,6 +1945,14 @@ function sheetSettings() {
         <textarea class="inp" id="cFb" placeholder="const firebaseConfig = { apiKey: ..., authDomain: ..., projectId: ... }" style="box-shadow:none;background:var(--soft);min-height:120px;font-family:ui-monospace,monospace;font-size:13px"></textarea>
         <button class="btn btn-ink" data-act="cloudcfg">Zapisz ustawienia chmury</button>`}
     </div>
+    <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <span class="h" style="font-size:20px">📇 Kontakty z telefonu</span>
+      <p class="hint">W aplikacji: <b style="color:var(--ink)">${S.contacts.length}</b>. Wczytaj je raz, a przy wpisywaniu imienia (np. „brat”) od razu podpowiem numer.</p>
+      <button class="btn btn-ink" data-act="impcontacts">📇 Wybierz kontakty z telefonu</button>
+      <p class="hint">W oknie kontaktów zaznacz wiele osób naraz i dotknij „Gotowe”. Chcesz wszystkie? Szybciej: w aplikacji Kontakty → Ustawienia → Eksportuj do pliku .vcf, a potem:</p>
+      <label class="btn btn-soft" style="cursor:pointer">📄 Wczytaj plik .vcf<input type="file" id="vcfIn" accept=".vcf,text/vcard,text/x-vcard" style="display:none"></label>
+      ${S.contacts.length ? `<button class="btn btn-soft" data-act="delcontacts">Usuń kontakty z aplikacji</button>` : ''}
+    </div>
     <div><span class="lab">Powiadomienia</span>
       <p class="hint" style="margin-bottom:8px">Gdy aplikacja jest otwarta, sprawdza co 30 sekund, czy coś nie wypadło, i pokazuje komunikat.</p>
       <button class="btn btn-soft btn-big" data-act="notif">🔔 Włącz powiadomienia systemowe</button></div>
@@ -1920,7 +2021,7 @@ const Cloud = (() => {
   const payload = () => ({ ...S, shopTemplates: shopTemplates() });
   const docRef = () => db.collection('users').doc(user.uid);
   function applyRemote(data) {
-    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans'].forEach(k => { S[k] = Array.isArray(data[k]) ? data[k] : []; });
+    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans', 'contacts'].forEach(k => { S[k] = Array.isArray(data[k]) ? data[k] : []; });
     S.activeShoppingListId = data.activeShoppingListId || null;
     S.routeStart = data.routeStart || null;
     if (Array.isArray(data.shopTemplates)) storeTemplates(data.shopTemplates, true);
@@ -1928,7 +2029,7 @@ const Cloud = (() => {
   }
   function mergeInto(remote) {
     // pierwsze połączenie telefonu z chmurą: suma wpisów z obu stron (po id), nic nie ginie
-    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans'].forEach(k => {
+    ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans', 'contacts'].forEach(k => {
       const map = new Map();
       (Array.isArray(remote[k]) ? remote[k] : []).forEach(x => x && map.set(x.id, x));
       (S[k] || []).forEach(x => x && map.set(x.id, x));
@@ -2138,7 +2239,7 @@ const ACT = {
   cloudoutwipe: async t => {
     if (!sure(t, 'Na pewno? Dane zostaną w chmurze, znikną z telefonu')) return;
     await Cloud.signOut();
-    Object.assign(S, { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], plans: [], activeShoppingListId: null, routeStart: null });
+    Object.assign(S, { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], plans: [], activeShoppingListId: null, routeStart: null, contacts: [] });
     save(true); storeTemplates([], true); try { localStorage.removeItem('od-skip-login'); localStorage.removeItem('od-sync'); } catch (e) {}
     closeSheet(); render(); showGate('login', 'Wylogowano i usunięto dane z tego telefonu. Są bezpieczne w chmurze.', 'ok');
   },
@@ -2152,6 +2253,8 @@ const ACT = {
   cloudup: async t => { await cloudAuth(t, true); },
   cloudsync: async t => { t.textContent = '🔄 …'; await Cloud.sync(); sheetSettings(); },
   cloudout: async () => { await Cloud.signOut(); try { localStorage.removeItem('od-skip-login'); } catch (e) {} closeSheet(); showGate('login', 'Wylogowano. Dane zostały też na tym telefonie.', 'ok'); },
+  impcontacts: () => importContactsPicker(),
+  delcontacts: t => { if (!sure(t, 'Na pewno usunąć kontakty z aplikacji?')) return; S.contacts = []; save(); sheetSettings(); toast('Usunięto kontakty z aplikacji (w telefonie zostają).'); },
   notif: async () => {
     if (!('Notification' in window)) { toast('To okno nie obsługuje powiadomień systemowych.'); return; }
     try { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Powiadomienia włączone.' : 'Brak zgody na powiadomienia w tym oknie.'); } catch (e) { toast('Powiadomienia niedostępne w tym oknie.'); }
@@ -2242,7 +2345,7 @@ const ACT = {
     try {
       const p = JSON.parse($('importText').value);
       let n = 0;
-      ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans'].forEach(k => { if (Array.isArray(p[k])) { S[k] = p[k]; n += p[k].length; } });
+      ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans', 'contacts'].forEach(k => { if (Array.isArray(p[k])) { S[k] = p[k]; n += p[k].length; } });
       if (p.activeShoppingListId) S.activeShoppingListId = p.activeShoppingListId;
       if (Array.isArray(p.shopTemplates)) storeTemplates(p.shopTemplates);
       if (p.routeStart && typeof p.routeStart === 'object') S.routeStart = p.routeStart;
@@ -2251,7 +2354,7 @@ const ACT = {
   },
   wipe: t => {
     if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Na pewno? Dotknij jeszcze raz'; return; }
-    Object.assign(S, { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], plans: [], activeShoppingListId: null, routeStart: null });
+    Object.assign(S, { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], plans: [], activeShoppingListId: null, routeStart: null, contacts: [] });
     save(); closeSheet(); render(); toast('Usunięto wszystkie dane.');
   }
 };
@@ -2293,6 +2396,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'fNotes') document.querySelectorAll('#fTags .tag').forEach(b => b.classList.toggle('on', e.target.value.includes(`• ${b.textContent.trim()}`)));
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'vcfIn' && e.target.files?.[0]) {
+    const f = e.target.files[0]; const rd = new FileReader();
+    rd.onload = () => { const list = parseVcf(rd.result); const r = addContacts(list); toast(`📇 Wczytano ${list.length} kontaktów (nowe: ${r.added}). Wpisz imię, a podpowiem numer.`); sheetSettings(); };
+    rd.readAsText(f); return;
+  }
   if (e.target.id === 'fStartClient' && e.target.value) { const c = S.clients.find(x => x.id === e.target.value); const pos = clientPos(c); if (pos) { S.routeStart = { label: c.name, ...pos }; save(); renderStartBox(); renderPlanList(); } }
   if (e.target.id === 'fRaw' && e.target.value) { F.dt = e.target.value; F.manual = true; refreshWhen(); }
   if (e.target.id === 'slName') { const l = activeList(); const n = e.target.value.trim(); if (n) { l.name = n; save(); render(); toast('Zmieniono nazwę listy.'); } }
