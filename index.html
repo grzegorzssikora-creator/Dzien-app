@@ -1047,7 +1047,7 @@ try {
 
 /* ================= ARKUSZE ================= */
 function openSheet(html) { const s = $('sheet'); s.innerHTML = html; s.scrollTop = 0; s.classList.add('on'); $('scrim').classList.add('on'); setTimeout(() => [['fTarget', 'fRemPhone'], ['fContact', 'fPhone'], ['eContact', 'ePhone']].forEach(([a, b]) => { if ($(a)) attachAc(a, b); }), 0); }
-function closeSheet() { $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); F = {}; }
+function closeSheet() { $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); F = {}; if (typeof UPDATE_PENDING !== 'undefined' && UPDATE_PENDING) setTimeout(() => checkUpdate(), 400); }
 const head = (title) => `<div class="sh-head"><span class="h">${title}</span><button class="ib" data-act="close" aria-label="Zamknij">✕</button></div>`;
 
 function sheetAdd() {
@@ -2074,6 +2074,7 @@ function sheetSettings() {
     <div><span class="lab">Powiadomienia w przeglądarce</span>
       <p class="hint" style="margin-bottom:8px">Gdy aplikacja jest otwarta, sprawdza co 30 sekund, czy coś nie wypadło, i pokazuje komunikat.</p>
       <button class="btn btn-soft btn-big" data-act="notif">🔔 Włącz powiadomienia systemowe</button></div>`}
+    <div class="acts" style="align-items:center"><span class="pill">Wersja aplikacji: ${APP_VERSION}${Native.isNative ? ' · Android' : ''}</span><button class="mini" data-act="chkupd">🔄 Sprawdź aktualizację</button></div>
     <div><span class="lab">Kopia zapasowa</span>
       <p class="hint" style="margin-bottom:8px">Dane są tylko w tej przeglądarce. Skopiuj kopię i zachowaj ją np. w notatkach albo w mailu do siebie.</p>
       <button class="btn btn-ink btn-big" data-act="copybackup">📋 Skopiuj kopię zapasową</button></div>
@@ -2297,6 +2298,7 @@ const Native = (() => {
         { id: 'bez_tel', actions: [{ id: 'done', title: '✓ Zrobione' }, { id: 'later', title: '⏰ Za godzinę' }] }
       ] }); } catch (e) {}
       ready = true;
+      LN.addListener && LN.addListener('localNotificationReceived', n => { const ex = (n && n.extra) || {}; const it = ex.id && items().find(x => x.id === ex.id); if (it && !it.done) { try { const seen = JSON.parse(localStorage.getItem('od-notified') || '[]'); seen.push(`${it.id}|${it.dt}`); localStorage.setItem('od-notified', JSON.stringify(seen.slice(-300))); } catch (e) {} showAlarm(it); } });
       LN.addListener && LN.addListener('localNotificationActionPerformed', ev => {
         const ex = (ev && ev.notification && ev.notification.extra) || {};
         const it = ex.id && items().find(x => x.id === ex.id);
@@ -2496,6 +2498,7 @@ const ACT = {
   cloudsync: async t => { t.textContent = '🔄 …'; await Cloud.sync(); sheetSettings(); },
   cloudout: async () => { await Cloud.signOut(); try { localStorage.removeItem('od-skip-login'); } catch (e) {} closeSheet(); showGate('login', 'Wylogowano. Dane zostały też na tym telefonie.', 'ok'); },
   impcontacts: () => importContactsPicker(),
+  chkupd: () => checkUpdate(true),
   notiftest: () => Native.test(),
   exactset: () => Native.openExactSettings(),
   delcontacts: t => { if (!sure(t, 'Na pewno usunąć kontakty z aplikacji?')) return; S.contacts = []; save(); sheetSettings(); toast('Usunięto kontakty z aplikacji (w telefonie zostają).'); },
@@ -2748,7 +2751,24 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) setT
 Cloud.init();
 Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
-setInterval(checkDue, 30000);
+setInterval(checkDue, 15000);
+/* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
+const APP_VERSION = '11';
+let UPDATE_PENDING = false;
+async function checkUpdate(manual) {
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error();
+    const v = (await r.text()).trim();
+    if (v && v !== APP_VERSION) {
+      if ($('sheet').classList.contains('on') || $('alarm') || $('gate')) { UPDATE_PENDING = true; if (manual) toast('Jest nowa wersja: zamknij okienko, a aplikacja się odświeży.'); return; }
+      toast('Aktualizuję aplikację…'); setTimeout(() => location.reload(), 600);
+    } else if (manual) toast(`Masz najnowszą wersję (${APP_VERSION}).`);
+  } catch (e) { if (manual) toast('Brak połączenia: nie mogę sprawdzić aktualizacji.'); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 4000);
+setInterval(checkUpdate, 10 * 60000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 setInterval(() => { if (!$('sheet').classList.contains('on') && UI.tab === 'today') render(); }, 60000);
 }
