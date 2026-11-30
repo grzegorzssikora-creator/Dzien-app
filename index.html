@@ -312,6 +312,11 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .gate-msg.ok{background:color-mix(in srgb,var(--mint) 40%,var(--bg))}
 .pwd{position:relative}
 .pwd button{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:12px;font-size:16px}
+.backbtn{font-size:22px;font-weight:900}
+.telwrap{position:relative}
+.telwrap .inp{padding-right:58px}
+.telwrap .pick-c{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:44px;height:40px;border-radius:12px;background:var(--soft);font-size:19px;display:grid;place-items:center}
+.telwrap .pick-c:active{transform:translateY(-50%) scale(.94)}
 /* toast */
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:80;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:18px;font-weight:800;font-size:14px;box-shadow:0 14px 30px -10px rgba(0,0,0,.5);transition:transform .25s;width:max-content;max-width:min(440px,calc(100% - 24px));display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .toast.on{transform:translate(-50%,0)}
@@ -327,6 +332,7 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 
 <header class="top">
   <div class="wrap">
+    <button class="ib backbtn hidden" id="backBtn" data-act="back" aria-label="Wstecz">←</button>
     <div class="logo">Dzień<i>.</i></div>
     <div class="sp"></div>
     <button class="ib hidden" id="cloudDot" data-act="settings" aria-label="Stan chmury" style="font-size:16px"></button>
@@ -980,12 +986,37 @@ function render() {
   const v = $('view');
   v.innerHTML = UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
   document.querySelectorAll('.dock [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.tab));
+  updateBackBtn();
   const lateN = items().filter(listable).filter(i => !i.done && new Date(i.dt) < new Date()).length;
   const b = $('calBadge'); b.textContent = lateN; b.classList.toggle('hidden', !lateN);
   const cq = $('cq');
   if (cq) cq.addEventListener('input', e => { UI.clientQuery = e.target.value; const pos = e.target.selectionStart; render(); const n = $('cq'); n.focus(); n.setSelectionRange(pos, pos); });
 }
-function go(tab) { UI.tab = tab; render(); window.scrollTo({ top: 0 }); }
+const NAV = [];
+function go(tab, noPush) {
+  if (!noPush && UI.tab !== tab) { NAV.push(UI.tab); if (NAV.length > 20) NAV.shift(); }
+  UI.tab = tab; render(); window.scrollTo({ top: 0 });
+}
+function canGoBack() { return $('sheet').classList.contains('on') || NAV.length > 0 || UI.tab !== 'today' || (UI.tab === 'clients' && UI.clientSub === 'report'); }
+function updateBackBtn() { const b = $('backBtn'); if (b) b.classList.toggle('hidden', !(NAV.length > 0 || UI.tab !== 'today')); }
+/* jeden krok wstecz w aplikacji; zwraca false, gdy nie ma już dokąd wracać */
+function appBack() {
+  if ($('gate')) return false;
+  if ($('sheet').classList.contains('on')) { ACT.close(); return true; }
+  if (UI.tab === 'clients' && UI.clientSub === 'report') { UI.clientSub = 'list'; render(); return true; }
+  if (NAV.length) { go(NAV.pop(), true); return true; }
+  if (UI.tab !== 'today') { go('today', true); return true; }
+  return false;
+}
+/* systemowy gest „wstecz” w Androidzie: najpierw cofa w aplikacji, wychodzi dopiero z ekranu Dziś */
+try {
+  history.replaceState({ dzien: 'base' }, '');
+  history.pushState({ dzien: 'app' }, '');
+  window.addEventListener('popstate', () => {
+    if (appBack()) history.pushState({ dzien: 'app' }, '');
+    else if (!window.__exitWarned) { window.__exitWarned = true; history.pushState({ dzien: 'app' }, ''); toast('Wstecz jeszcze raz, aby wyjść.'); setTimeout(() => { window.__exitWarned = false; }, 2500); }
+  });
+} catch (e) {}
 
 /* ================= ARKUSZE ================= */
 function openSheet(html) { const s = $('sheet'); s.innerHTML = html; s.scrollTop = 0; s.classList.add('on'); $('scrim').classList.add('on'); }
@@ -1030,6 +1061,36 @@ function refreshWhen() {
   if (box) box.classList.toggle('hidden', !F.dt);
   if (lbl) lbl.textContent = F.dt ? when(F.dt) : 'bez terminu';
   if (raw) raw.value = F.dt || '';
+}
+
+/* ----- KONTAKTY Z TELEFONU (Contact Picker, Chrome na Androidzie) ----- */
+function telInput(id, value, ph, nameId) {
+  return `<div class="telwrap"><input class="inp" id="${id}" type="tel" inputmode="tel" placeholder="${ph}" value="${esc(value || '')}"><button type="button" class="pick-c" data-act="pickcontact" data-target="${id}" ${nameId ? `data-name="${nameId}"` : ''} aria-label="Wybierz z kontaktów w telefonie">📇</button></div>`;
+}
+async function pickContact(targetId, nameId) {
+  const supported = 'contacts' in navigator && 'select' in navigator.contacts;
+  if (!supported) { toast('Ta przeglądarka nie daje dostępu do kontaktów. Otwórz aplikację w Chrome na Androidzie.'); return; }
+  try {
+    const res = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+    if (!res || !res.length) return;
+    const c = res[0];
+    const tels = (c.tel || []).map(t => String(t).trim()).filter(Boolean);
+    const name = (c.name || [])[0] || '';
+    const apply = tel => {
+      const el = $(targetId); if (el) { el.value = tel; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (nameId && name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = name; n.dispatchEvent(new Event('input', { bubbles: true })); } }
+      toast(`📇 ${name ? name + ': ' : ''}${tel}`);
+    };
+    if (!tels.length) { toast(`${name || 'Ten kontakt'} nie ma numeru telefonu.`); return; }
+    if (tels.length === 1) { apply(tels[0]); return; }
+    // kilka numerów: pokaż wybór
+    const box = document.createElement('div');
+    box.className = 'card'; box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:120px;z-index:90;padding:10px';
+    box.innerHTML = `<div class="lab" style="margin:6px 8px">${esc(name || 'Kontakt')}: który numer?</div>` + tels.map(t => `<button class="item" style="width:100%;text-align:left" data-tel="${esc(t)}"><span class="tx"><b>📞 ${esc(t)}</b></span></button>`).join('');
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { const b = e.target.closest('[data-tel]'); if (b) { apply(b.dataset.tel); box.remove(); } });
+    setTimeout(() => document.addEventListener('click', function off(e) { if (!box.contains(e.target)) { box.remove(); document.removeEventListener('click', off); } }), 50);
+  } catch (e) { toast('Nie udało się otworzyć kontaktów.'); }
 }
 
 /* ----- WIZYTA ----- */
@@ -1087,14 +1148,14 @@ function renderClientBox() {
   if (c) {
     const vs = clientVisits(c.id);
     box.innerHTML = `<div class="picked"><span class="av" style="background:${colorFor(c.name)}">${esc(initials(c.name))}</span><div class="tx"><b>${esc(c.name)}</b><small>${esc([c.city, vs.length ? `${vs.length} ${plural(vs.length, 'wizyta', 'wizyty', 'wizyt')}, ostatnio ${dateLabel(vs[0].date)}` : 'pierwsza wizyta'].filter(Boolean).join(' · '))}</small></div><button type="button" class="mini" data-act="fclear">Zmień</button></div>
-      <div class="grid2" style="margin-top:10px"><input class="inp" id="fContact" placeholder="Osoba (np. Anna, kierownik)" value="${esc(c.contact || '')}"><input class="inp" id="fPhone" type="tel" placeholder="Telefon" value="${esc(c.phone || '')}"></div>
+      <div class="grid2" style="margin-top:10px"><input class="inp" id="fContact" placeholder="Osoba (np. Anna, kierownik)" value="${esc(c.contact || '')}">${telInput('fPhone', c.phone, 'Telefon', 'fContact')}</div>
       <input type="hidden" id="fName" value="${esc(c.name)}">`;
     if (st) st.classList.add('hidden');
   } else {
     const prevName = F._name || '', prevContact = F._contact || '', prevPhone = F._phone || '';
     box.innerHTML = `<input class="inp" id="fName" placeholder="🔍 Nazwa sklepu lub firmy" value="${esc(prevName)}" style="font-size:18px;font-weight:800;min-height:58px">
       <div id="fSugg"></div>
-      <div class="grid2" style="margin-top:10px"><input class="inp" id="fContact" placeholder="Osoba (np. Anna, kierownik)" value="${esc(prevContact)}"><input class="inp" id="fPhone" type="tel" placeholder="Telefon" value="${esc(prevPhone)}"></div>`;
+      <div class="grid2" style="margin-top:10px"><input class="inp" id="fContact" placeholder="Osoba (np. Anna, kierownik)" value="${esc(prevContact)}">${telInput('fPhone', prevPhone, 'Telefon', 'fContact')}</div>`;
     if (st) st.classList.remove('hidden');
     const inp = $('fName');
     inp.addEventListener('input', () => { F._name = inp.value; suggest(); });
@@ -1172,7 +1233,7 @@ function sheetRemember(opts = {}) {
     <div id="fRelBox" class="hidden"><span class="lab">Grupa (opcjonalnie)</span><div class="seg" style="grid-template-columns:repeat(2,1fr)">${BDAY_REL.map(r => `<button type="button" data-act="frel" data-k="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
     <div class="grid2">
       <div><span class="lab" id="fTargetLbl">Kogo dotyczy?</span><input class="inp" id="fTarget" list="fClientsDl" placeholder="Imię, nazwisko lub firma" value="${esc(opts.target || '')}"></div>
-      <div id="fRemPhoneBox"><span class="lab">Telefon</span><input class="inp" id="fRemPhone" type="tel" placeholder="np. 500 600 700" value="${esc(opts.phone || '')}"></div>
+      <div id="fRemPhoneBox"><span class="lab">Telefon</span>${telInput('fRemPhone', opts.phone, 'np. 500 600 700', 'fTarget')}</div>
     </div>
     <datalist id="fClientsDl">${S.clients.map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist>
     <div id="fBringBox" class="hidden"><span class="lab">Szybki wybór rzeczy</span><div class="tags">${BRING.map(t => `<button type="button" class="tag" data-act="fbring">${esc(t)}</button>`).join('')}</div></div>
@@ -1306,7 +1367,7 @@ function sheetClient(id) {
     </div>
     <details class="more"><summary>Edytuj dane klienta</summary><div class="in">
       <input class="inp" id="eName" value="${esc(c.name)}" placeholder="Nazwa">
-      <div class="grid2"><input class="inp" id="eContact" value="${esc(c.contact || '')}" placeholder="Osoba"><input class="inp" id="ePhone" value="${esc(c.phone || '')}" placeholder="Telefon"></div>
+      <div class="grid2"><input class="inp" id="eContact" value="${esc(c.contact || '')}" placeholder="Osoba">${telInput('ePhone', c.phone, 'Telefon', 'eContact')}</div>
       <div class="grid2"><input class="inp" id="eEmail" value="${esc(c.email || '')}" placeholder="E-mail"><input class="inp" id="eIndustry" value="${esc(c.industry || '')}" placeholder="Branża"></div>
       <input class="inp" id="eStreet" value="${esc(c.street || '')}" placeholder="Ulica">
       <div class="grid2"><input class="inp" id="ePostal" value="${esc(c.postal || '')}" placeholder="Kod"><input class="inp" id="eCity" value="${esc(c.city || '')}" placeholder="Miejscowość"></div>
@@ -1806,6 +1867,8 @@ async function gateSubmit(mode, btn) {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
+  back: () => appBack(),
+  pickcontact: t => pickContact(t.dataset.target, t.dataset.name),
   close: () => { if (REC) { try { REC.abort(); } catch (e) {} REC = null; } closeSheet(); },
   add: sheetAdd,
   quick: sheetQuick,
