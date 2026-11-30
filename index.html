@@ -2760,7 +2760,8 @@ async function checkUpdate(manual) {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error();
     const v = (await r.text()).trim();
-    if (v && v !== APP_VERSION) {
+    if (!/^\d{1,6}$/.test(v)) { if (manual) toast('Nie mogę sprawdzić aktualizacji teraz.'); return; }   // offline: zamiast wersji może przyjść strona
+    if (v !== APP_VERSION) {
       if ($('sheet').classList.contains('on') || $('alarm') || $('gate')) { UPDATE_PENDING = true; if (manual) toast('Jest nowa wersja: zamknij okienko, a aplikacja się odświeży.'); return; }
       toast('Aktualizuję aplikację…'); setTimeout(() => location.reload(), 600);
     } else if (manual) toast(`Masz najnowszą wersję (${APP_VERSION}).`);
