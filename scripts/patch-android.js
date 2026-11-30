@@ -11,6 +11,7 @@ const perms = [
   'android.permission.WAKE_LOCK',
   'android.permission.VIBRATE',
   'android.permission.READ_CONTACTS',
+  'android.permission.WRITE_CONTACTS', // wtyczka kontaktów wymaga pary odczyt+zapis, inaczej zawsze zgłasza brak zgody
   'android.permission.RECORD_AUDIO',
   'android.permission.ACCESS_COARSE_LOCATION',
   'android.permission.ACCESS_FINE_LOCATION'

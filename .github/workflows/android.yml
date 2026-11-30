@@ -45,6 +45,12 @@ jobs:
       - name: Synchronizacja wtyczek
         run: npx cap sync android
 
+      - name: Stały klucz podpisu (żeby nowe wersje instalowały się jako aktualizacja)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: dzien-debug-keystore-v1
+
       - name: Budowanie APK
         run: |
           cd android
