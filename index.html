@@ -1124,6 +1124,16 @@ function addContacts(list) {
   save();
   return { added, updated };
 }
+/* osoba wpisana ręcznie z numerem → zapamiętaj w kontaktach aplikacji (bez komunikatu) */
+function rememberContact(name, tel, company) {
+  name = String(name || '').trim(); tel = telFmt(tel);
+  if (!name || !tel) return;
+  if (S.contacts.some(c => c.tel.includes(tel) && norm(c.name).includes(norm(name)))) return;
+  const label = company && norm(company) !== norm(name) && !norm(name).includes(norm(company)) ? `${name} (${company})` : name;
+  const ex = S.contacts.find(c => norm(c.name) === norm(label));
+  if (ex) { if (!ex.tel.includes(tel)) ex.tel.push(tel); }
+  else S.contacts.push({ id: uid('kon'), name: label, tel: [tel], manual: true });
+}
 function parseVcf(text) {
   const qp = v => { try { return decodeURIComponent(v.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, '%$1')); } catch (e) { return v; } };
   const lines = String(text).replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
@@ -1149,7 +1159,7 @@ function acMatches(q) {
   S.contacts.forEach(c => { const cn = norm(c.name); if (cn.includes(n) || cn.split(/\s+/).some(w => w.startsWith(n))) (c.tel.length ? c.tel : ['']).forEach(t => res.push({ name: c.name, tel: t, src: '📇', score: cn.startsWith(n) ? 0 : 1 })); });
   S.clients.forEach(c => { if (norm(c.name).includes(n)) res.push({ name: c.name, tel: c.phone || '', src: '🏪 klient', score: 2 }); if (c.contact && norm(c.contact).includes(n)) res.push({ name: c.contact, tel: c.phone || '', src: '🏪 ' + c.name, score: 2 }); });
   const seen = new Set();
-  return res.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, 'pl')).filter(r => { const k = norm(r.name) + '|' + r.tel; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 7);
+  return res.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, 'pl')).filter(r => { const k = r.tel ? 'tel|' + r.tel.replace(/\D/g, '') : 'name|' + norm(r.name); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 7);
 }
 /* dołącza podpowiedzi do pola z imieniem; wybór wpisuje imię i numer */
 function attachAc(nameId, telId) {
@@ -1315,6 +1325,7 @@ function saveVisit() {
     reminderCompleted: false, createdAt: new Date().toISOString()
   };
   S.visits.unshift(visit);
+  rememberContact(contact || c.name, phone, c.name);
   if (F.plan) { const p = S.plans.find(x => x.id === F.plan); if (p) { p.done = true; p.visitId = visit.id; } }
   else { const p = S.plans.find(x => x.clientId === c.id && x.date === date && !x.done); if (p) { p.done = true; p.visitId = visit.id; } }
   const wantGoogle = !!$('fGoogle')?.checked;
@@ -1384,6 +1395,7 @@ function saveRem() {
   const r = { id: uid('rem'), category: F.cat, target: title, rawTarget: target, birthdayRelation: rel, repeat10Years: bday && !!$('fYearly')?.checked, phone: F.cat === '🎒 Zabrać' ? '' : v('fRemPhone'), reminderDateTime: F.dt, reminderPriority: F.prio, details: v('fDetails'), reminderCompleted: false, createdAt: new Date().toISOString() };
   const wantGoogle = !!$('fGoogle')?.checked;
   S.quickReminders.unshift(r);
+  if (r.phone && target) rememberContact(target, r.phone);
   save(); closeSheet(); render();
   const msg = `Przypomnę ${when(r.reminderDateTime)}${r.repeat10Years ? ' i co roku przez 10 lat' : ''}`;
   const url = gcalLink(`${r.category}: ${r.target}`, r.reminderDateTime, [`Kategoria: ${r.category}`, r.phone && `Telefon: ${r.phone}`, bday && 'Cel: zadzwonić z życzeniami', r.details && `Notatka: ${r.details}`].filter(Boolean).join('\n'), '', r.repeat10Years);
