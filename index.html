@@ -741,7 +741,7 @@ function viewToday() {
     return `<div class="stop ${cls}">
       <div class="n">${p.done ? '✓' : i + 1}</div>
       <div class="tx" style="flex:1;min-width:0"><b style="display:block;font-weight:800">${esc(c.name)}</b>
-      <small style="color:var(--mute);font-weight:600;font-size:12.5px">${km ? `<span class="km">🚗 ${km}</span> · ` : ''}${esc([c.city, lv ? `ostatnio ${STATUS[lv.status]?.e || ''} ${dateLabel(lv.date)}` : 'pierwsza wizyta'].filter(Boolean).join(' · ') + loc)}</small>
+      <small style="color:var(--mute);font-weight:600;font-size:12.5px">${p.time ? `<b style="color:var(--ink)">🕘 ${esc(p.time)}</b> · ` : ''}${km ? `<span class="km">🚗 ${km}</span> · ` : ''}${esc([c.city, lv ? `ostatnio ${STATUS[lv.status]?.e || ''} ${dateLabel(lv.date)}` : 'pierwsza wizyta'].filter(Boolean).join(' · ') + loc)}</small>
       <div class="acts" style="margin-top:8px">${p.done ? '' : `<button class="mini go" data-act="visit" data-client="${esc(c.id)}" data-plan="${esc(p.id)}">✓ Zapisz</button>`}
       ${addr || pos ? `<a class="mini" href="${esc(mapHref(pos ? `${pos.lat},${pos.lon}` : addr))}" target="_blank" rel="noopener" aria-label="Nawiguj">🧭</a>` : ''}
       ${p.done ? '' : `<span class="mv"><button data-act="mvstop" data-id="${esc(p.id)}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Wyżej">▲</button><button data-act="mvstop" data-id="${esc(p.id)}" data-d="1" ${i === plans.length - 1 ? 'disabled' : ''} aria-label="Niżej">▼</button></span>`}
@@ -879,6 +879,7 @@ function viewCalendar() {
   const byDay = {};
   all.forEach(i => { const k = ymd(new Date(i.dt)); (byDay[k] = byDay[k] || []).push(i); });
   S.visits.forEach(v => { if (v.date) (byDay[v.date] = byDay[v.date] || []).push({ visit: true, v }); });
+  S.plans.filter(p => !p.done).forEach(p => { const c = S.clients.find(x => x.id === p.clientId); if (c) (byDay[p.date] = byDay[p.date] || []).push({ plan: true, p, c }); });
   const first = new Date(y, m, 1);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   const sel = UI.calSel;
@@ -890,7 +891,7 @@ function viewCalendar() {
     const hasCall = list.some(x => !x.visit && x.src === 'visit' && !x.done);
     const hasRem = list.some(x => !x.visit && x.src === 'rem' && (!x.done || x.yearly));
     const hasShop = list.some(x => !x.visit && x.src === 'shop' && !x.done);
-    const hasVisit = list.some(x => x.visit);
+    const hasVisit = list.some(x => x.visit || x.plan);
     const bday = list.some(x => x.yearly);
     cells += `<button data-act="calday" data-k="${k}" class="${d.getMonth() !== m ? 'out' : ''} ${k === todayK ? 'today' : ''} ${k === sel ? 'sel' : ''}">${bday ? '🎂' : d.getDate()}<span class="dots">${hasCall ? '<i style="background:var(--tomato)"></i>' : ''}${hasRem ? '<i style="background:#8b6dff"></i>' : ''}${hasShop ? '<i style="background:#e0a800"></i>' : ''}${hasVisit ? '<i style="background:#3aa86b"></i>' : ''}</span></button>`;
   }
@@ -899,7 +900,7 @@ function viewCalendar() {
     const selD = new Date(sel);
     title = sel === todayK ? 'Dziś' : `${DOW_LONG[selD.getDay()]}, ${selD.getDate()}.${pad(selD.getMonth() + 1)}.${selD.getFullYear()}`;
     const dayList = byDay[sel] || [];
-    listHtml = dayList.filter(x => !x.visit).map(i => itemRow(i)).join('') + dayList.filter(x => x.visit).map(({ v }) => {
+    listHtml = dayList.filter(x => x.plan).map(({ p, c }) => `<button class="item" style="width:100%;text-align:left" data-act="client" data-id="${esc(c.id)}"><span class="av" style="background:var(--sky);width:30px;height:30px;border-radius:10px;font-size:13px">🗺️</span><span class="time">${esc(p.time || 'trasa')}</span><div class="tx"><b>${esc(c.name)}</b><small>${esc(['zaplanowana wizyta', c.phone, [c.street, c.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</small></div></button>`).join('') + dayList.filter(x => !x.visit && !x.plan).map(i => itemRow(i)).join('') + dayList.filter(x => x.visit).map(({ v }) => {
       const st = STATUS[v.status] || STATUS['Zainteresowany'];
       return `<button class="item" style="width:100%;text-align:left" data-act="client" data-id="${esc(v.clientId)}"><span class="av" style="background:${st.c};width:30px;height:30px;border-radius:10px;font-size:13px">${st.e}</span><span class="time">wizyta</span><div class="tx"><b>${esc(v.clientName)}</b><small>${esc(v.notes || st.l)}</small></div></button>`;
     }).join('');
@@ -1076,9 +1077,14 @@ async function pickContact(targetId, nameId) {
     const c = res[0];
     const tels = (c.tel || []).map(t => String(t).trim()).filter(Boolean);
     const name = (c.name || [])[0] || '';
-    const apply = tel => {
+    const fmt = t => { const d = t.replace(/[^\d+]/g, ''); const m = d.match(/^(?:\+?48)?(\d{3})(\d{3})(\d{3})$/); return m ? `${m[1]} ${m[2]} ${m[3]}` : t; };
+    const apply = raw => {
+      const tel = fmt(raw);
       const el = $(targetId); if (el) { el.value = tel; el.dispatchEvent(new Event('input', { bubbles: true })); }
-      if (nameId && name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = name; n.dispatchEvent(new Event('input', { bubbles: true })); } }
+      if (targetId === 'fPhone') F._phone = tel;
+      if (nameId && name) { const n = $(nameId); if (n && !n.value.trim()) { n.value = name; n.dispatchEvent(new Event('input', { bubbles: true })); if (nameId === 'fContact') F._contact = name; } }
+      // w karcie klienta numer zapisuje się od razu, bez osobnego „Zapisz zmiany”
+      if (targetId === 'ePhone' && F.kind === 'client') { saveClient(); toast(`📇 Zapisano numer: ${tel}`); return; }
       toast(`📇 ${name ? name + ': ' : ''}${tel}`);
     };
     if (!tels.length) { toast(`${name || 'Ten kontakt'} nie ma numeru telefonu.`); return; }
@@ -1191,6 +1197,10 @@ function applyPrefill(p) {
   else if (p.name) { F._name = p.name; F._contact = p.contact || ''; F._phone = p.phone || ''; renderClientBox(); suggest(); }
   if (p.clientId) { if (p.contact) $('fContact').value = p.contact; if (p.phone) $('fPhone').value = p.phone; }
   if (p.email) $('fEmail').value = p.email;
+  if (p.street || p.city || p.postal) {
+    if (p.street) $('fStreet').value = p.street; if (p.postal) $('fPostal').value = p.postal; if (p.city) $('fCity').value = p.city;
+    const d = document.querySelector('#sheet details.more'); if (d) d.open = true;
+  }
   if (p.status) setStatus(p.status);
   if (p.dt) { F.dt = p.dt; F.manual = true; $('fHint').textContent = ''; refreshWhen(); }
   if (p.notes) $('fNotes').value = p.notes;
@@ -1453,9 +1463,10 @@ function quickGo(text) {
   else if (/zainteresowan|rokuj/.test(low)) status = 'Zainteresowany';
   const person = text.match(/\b(pani|pan|kierownik|kierowniczka|właściciel|właścicielka)\s+([A-ZŁŚŻŹĆŃÓĘĄ][\wąćęłńóśźż-]+(?:\s+[A-ZŁŚŻŹĆŃÓĘĄ][\wąćęłńóśźż-]+)?)/);
   const email = text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-  const name = client ? '' : text.replace(/^(zapisz wizytę (w|u)|wizyta (w|u)|byłem (w|u)|byłam (w|u))\s*/i, '').split(/,|;|\btel(efon)?\.?\b|\bzadzwoni|\bpani\b|\bpan\b|(?:\+48\s*)?\d{3}[\s-]?\d{3}[\s-]?\d{3}/i)[0].trim();
+  const addr = extractAddress(text);
+  const name = client ? '' : nameNom(text.replace(/^(zapisz wizytę (w|u)|wizyta (w|u)|byłem (w|u)|byłam (w|u)|jestem (w|u))\s*/i, '').split(/,|;|\btel(efon)?\.?\b|\bnumer\b|\badres\S*|\bul\.|\bulica|\bzadzwoni|\bpani\b|\bpan\b|(?:\+48\s*)?\d{3}[\s-]?\d{3}[\s-]?\d{3}/i)[0].trim());
   closeSheet();
-  setTimeout(() => sheetVisit({ clientId: client?.id, prefill: { clientId: client?.id, name, phone, contact: person ? person[2] : '', email: email ? email[0] : '', status, dt, notes: text } }), 50);
+  setTimeout(() => sheetVisit({ clientId: client?.id, prefill: { clientId: client?.id, name, phone, contact: person ? person[2] : '', email: email ? email[0] : '', status, dt, notes: text, street: addr.street, postal: addr.postal, city: addr.city } }), 50);
 }
 function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1526,6 +1537,158 @@ function startListening() {
 }
 
 /* ----- ROZPOZNAWANIE POLECEŃ ----- */
+/* adres z dyktowania: „adres Długa 5, 44-200 Rybnik”, „ul. Długa 5 w Rybniku”, „ulica Długa 5 Rybnik” */
+const ADDR_STOP = /\s*[,;]?\s*\b(?:tel(?:efon)?\.?|numer|nr\s+tel\S*|komórk\S*|e-?mail|mail|jutro|pojutrze|dzi(?:ś|siaj)|o\s+(?:godz\S*\s+)?\d{1,2}(?::\d{2})?\b|w\s+(?:poniedziałek|wtorek|środę|czwartek|piątek|sobotę|niedzielę)|za\s+(?:\d+|tydzień|miesiąc)|zadzwo\S*|oddzwo\S*|status|oferta|zamówienie|osoba|kontakt|pan|pani)\b/i;
+function cityNom(w) {
+  const t = w.trim(); if (!t) return '';
+  const map = { 'gliwicach': 'Gliwice', 'katowicach': 'Katowice', 'tychach': 'Tychy', 'żorach': 'Żory', 'krakowie': 'Kraków', 'warszawie': 'Warszawa', 'wrocławiu': 'Wrocław', 'poznaniu': 'Poznań', 'gdańsku': 'Gdańsk', 'łodzi': 'Łódź', 'opolu': 'Opole', 'raciborzu': 'Racibórz', 'pszczynie': 'Pszczyna', 'bytomiu': 'Bytom', 'zabrzu': 'Zabrze', 'chorzowie': 'Chorzów', 'sosnowcu': 'Sosnowiec', 'mikołowie': 'Mikołów', 'wodzisławiu': 'Wodzisław Śląski', 'jastrzębiu': 'Jastrzębie-Zdrój', 'rudzie śląskiej': 'Ruda Śląska' };
+  const k = t.toLowerCase(); if (map[k]) return map[k];
+  let r = t;
+  if (/ach$/i.test(r)) r = r.replace(/ach$/i, 'e');
+  else if (/[kgh]u$/i.test(r)) r = r.slice(0, -1);
+  else if (/niu$/i.test(r)) r = r.slice(0, -3) + 'ń';
+  else if (/iu$/i.test(r)) r = r.slice(0, -2);
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+function extractAddress(text) {
+  const out = { street: '', postal: '', city: '', raw: '' };
+  const km = text.match(/\b(adres(?:em)?|ulica|ulicy|ul\.|al\.|aleja|alei|os\.|osiedle|plac|placu)\s*:?\s*/i);
+  if (!km) {
+    const pc = text.match(/\b(\d{2}-\d{3})\s+([A-ZŁŚŻŹĆŃÓ][\wąćęłńóśźż-]+(?:\s+[A-ZŁŚŻŹĆŃÓ][\wąćęłńóśźż-]+)?)/);
+    if (pc) { out.postal = pc[1]; out.city = pc[2]; out.raw = pc[0]; }
+    return out;
+  }
+  const start = km.index + km[0].length;
+  let rest = text.slice(start);
+  const stop = rest.search(ADDR_STOP);
+  if (stop >= 0) rest = rest.slice(0, stop);
+  rest = rest.replace(/[\s,;.]+$/, '');
+  out.raw = text.slice(km.index, start + rest.length);
+  const prefix = /^ul/i.test(km[1]) ? 'ul. ' : /^al/i.test(km[1]) ? 'al. ' : /^os/i.test(km[1]) ? 'os. ' : /^plac/i.test(km[1]) ? 'pl. ' : '';
+  let parts = rest.split(/\s*,\s*/).filter(Boolean);
+  if (parts.length === 1) {
+    // bez przecinków: „Długa 5 Rybnik”, „Długa 5 w Rybniku”, „Długa 5 44-200 Rybnik”
+    const m = parts[0].match(/^(.*?\d+[a-zA-Z]?(?:\s*\/\s*\d+[a-zA-Z]?)?)(?:\s+(.*))?$/);
+    if (m) parts = [m[1], m[2]].filter(Boolean);
+  }
+  parts.forEach(p => {
+    const pc = p.match(/\b(\d{2}-\d{3})\b\s*(.*)/);
+    if (pc) { out.postal = pc[1]; if (pc[2] && !out.city) out.city = cityNom(pc[2].replace(/^w\s+/i, '')); return; }
+    if (!out.street && /\d/.test(p)) { out.street = (prefix && !/^(ul|al|os|pl)\./i.test(p) ? prefix : '') + p.trim(); return; }
+    if (!out.street && !out.city && parts.length > 1 && parts.indexOf(p) === 0) { out.street = prefix + p.trim(); return; }
+    if (!out.city) out.city = cityNom(p.replace(/^w\s+/i, ''));
+  });
+  if (!out.street && !out.city && rest) out.street = prefix + rest;
+  return out;
+}
+/* imię i nazwisko z odmiany: „u Grzegorza Sikory” → „Grzegorz Sikora” */
+const NAME_GEN = { grzegorza: 'Grzegorz', marka: 'Marek', pawła: 'Paweł', piotra: 'Piotr', tomasza: 'Tomasz', krzysztofa: 'Krzysztof', andrzeja: 'Andrzej', jana: 'Jan', michała: 'Michał', łukasza: 'Łukasz', adama: 'Adam', roberta: 'Robert', mariusza: 'Mariusz', dariusza: 'Dariusz', wojciecha: 'Wojciech', jacka: 'Jacek', rafała: 'Rafał', mateusza: 'Mateusz', jakuba: 'Jakub', kacpra: 'Kacper', bartka: 'Bartek', bartosza: 'Bartosz', sławka: 'Sławek', zbigniewa: 'Zbigniew', stanisława: 'Stanisław', józefa: 'Józef', ryszarda: 'Ryszard', henryka: 'Henryk', jerzego: 'Jerzy', kazimierza: 'Kazimierz', szymona: 'Szymon', damiana: 'Damian', daniela: 'Daniel', dawida: 'Dawid', artura: 'Artur', arkadiusza: 'Arkadiusz', przemka: 'Przemek', przemysława: 'Przemysław', leszka: 'Leszek', mirka: 'Mirek', mirosława: 'Mirosław', waldka: 'Waldek', zenka: 'Zenek', kamila: 'Kamil', patryka: 'Patryk', sebastiana: 'Sebastian', marcina: 'Marcin', macieja: 'Maciej', filipa: 'Filip', karola: 'Karol', norberta: 'Norbert', huberta: 'Hubert', anny: 'Anna', katarzyny: 'Katarzyna', agnieszki: 'Agnieszka', magdy: 'Magda', magdaleny: 'Magdalena', ewy: 'Ewa', marii: 'Maria', joanny: 'Joanna', małgorzaty: 'Małgorzata', barbary: 'Barbara', krystyny: 'Krystyna', doroty: 'Dorota', beaty: 'Beata', moniki: 'Monika', pauliny: 'Paulina', natalii: 'Natalia', karoliny: 'Karolina', aleksandry: 'Aleksandra', zofii: 'Zofia', teresy: 'Teresa', elżbiety: 'Elżbieta', justyny: 'Justyna', sylwii: 'Sylwia', iwony: 'Iwona', renaty: 'Renata', edyty: 'Edyta', grażyny: 'Grażyna', danuty: 'Danuta', jolanty: 'Jolanta', urszuli: 'Urszula', kasi: 'Kasia', basi: 'Basia', asi: 'Asia', ani: 'Ania' };
+function nameNom(raw) {
+  const words = String(raw || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const first = NAME_GEN[words[0].toLowerCase()];
+  const female = first ? /a$/.test(first) : null;
+  return words.map((w, i) => {
+    const lw = w.toLowerCase();
+    if (i === 0 && first) return first;
+    if (i > 0 && first) {
+      if (/(sk|ck|dzk)iego$/i.test(w)) return w.replace(/iego$/i, 'i');
+      if (/(sk|ck|dzk)iej$/i.test(w)) return w.replace(/iej$/i, 'a');
+      if (/ego$/i.test(w)) return w.replace(/ego$/i, 'y');
+      if (!female && /[^aeiouyąęó]y$/i.test(w)) return w.replace(/y$/i, 'a');
+      if (!female && /[^aeiouyąęó]i$/i.test(w) && /[kg]i$/i.test(lw)) return w.replace(/i$/i, 'a');
+    }
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
+}
+/* nazwa klienta po „wizyta/wizytę u/w/do …” */
+function extractVisitName(text) {
+  const m = text.match(/\b(?:wizyt\S*|spotkanie|jad[eę]|pojad[eę]|odwiedz\S*|zaplanuj)\s+(?:wizyt\S*\s+)?(?:u|w|do|z)\s+(.+)/i);
+  if (!m) return '';
+  let n = m[1];
+  const cut = n.search(/\s*[,;]|\s+\b(?:tel(?:efon)?\.?|numer|nr\b|adres\S*|ul\.|ulica|ulicy|al\.|jutro|pojutrze|dzi(?:ś|siaj)|o\s+\d|w\s+(?:poniedziałek|wtorek|środę|czwartek|piątek|sobotę|niedzielę)|za\s+\d|start\S*|e-?mail)\b|\s+(?:\+48\s*)?\d{3}[\s-]?\d{3}[\s-]?\d{3}/i);
+  if (cut >= 0) n = n.slice(0, cut);
+  n = n.replace(/^(pana|pani|panią|państwa|firmy|sklepu|klienta)\s+/i, '').trim();
+  return n ? nameNom(n) : '';
+}
+/* zakupy z ilościami: „bułka 2 sztuki”, „2 bułki”, „pół kilo sera”, także bez przecinków */
+const SHOP_UNIT = /^(kg|kilo|kilogram\S*|g|gram\S*|dag|deko|dkg|l|litr\S*|ml|opak\S*|paczk\S*|paczek|szt\.?|sztuk\S*|butelk\S*|butelek|puszk\S*|puszek|zgrzewk\S*|zgrzewek|bochen\S*|słoik\S*|kartonik\S*|karton\S*|tabliczk\S*|tabliczek|kostk\S*|kostek|woreczk\S*|siatk\S*|pęczek|pęczk\S*|rolk\S*|rolek)$/i;
+function shopUnitNorm(u) {
+  const x = u.toLowerCase().replace(/\.$/, '');
+  if (/^(kilo|kilogram|kg)/.test(x)) return 'kg';
+  if (/^(g|gram)/.test(x) && !/^gr?a?m?$/.test('')) return /^g$|^gram/.test(x) ? 'g' : x;
+  if (/^(dag|deko|dkg)/.test(x)) return 'dag';
+  if (/^(l|litr)/.test(x) && (x === 'l' || x.startsWith('litr'))) return 'l';
+  if (x === 'ml') return 'ml';
+  if (/^opak/.test(x)) return 'opak.';
+  if (/^(szt|sztuk)/.test(x)) return 'szt.';
+  if (/^butel/.test(x)) return 'but.';
+  if (/^pusz/.test(x)) return 'puszki';
+  if (/^paczk|^paczek/.test(x)) return 'paczki';
+  if (/^zgrzew/.test(x)) return 'zgrzewki';
+  if (/^roll|^rolk|^rolek/.test(x)) return 'rolki';
+  return x;
+}
+function shopKnown() {
+  const stems = new Set(), pairs = new Set();
+  [...SHOP_PRESETS.map(p => p[1]), ...S.shoppingList.map(i => i.name)].forEach(n => String(n).split(/\s*\/\s*/).forEach(ph => {
+    const ws = ph.split(/\s+/).map(w => norm(w).slice(0, 4)).filter(w => w.length >= 3);
+    ws.forEach(w => stems.add(w));
+    for (let i = 0; i < ws.length - 1; i++) pairs.add(ws[i] + '|' + ws[i + 1]);
+  }));
+  return { stems, pairs };
+}
+function parseShoppingItems(body) {
+  const K = shopKnown();
+  const isNum = w => /^\d+([.,]\d+)?$/.test(w) || NUMW[w.toLowerCase()] !== undefined;
+  const numVal = w => /^\d/.test(w) ? w.replace('.', ',') : String(NUMW[w.toLowerCase()]);
+  const fix = n => { const t = n.trim().replace(/[.!?]+$/, '').replace(/ę(?=\s|$)/g, 'a'); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; };
+  // podziel ciąg słów na kilka znanych produktów („mleko masło” → 2 pozycje), nie rozbijając „papier toaletowy”
+  const splitKnown = words => {
+    const groups = []; let cur = []; let curKnown = false;
+    words.forEach(w => {
+      const st = norm(w).slice(0, 4), known = K.stems.has(st);
+      const prev = cur.length ? norm(cur[cur.length - 1]).slice(0, 4) : '';
+      if (cur.length && known && curKnown && !K.pairs.has(prev + '|' + st)) { groups.push(cur); cur = []; curKnown = false; }
+      cur.push(w); if (known) curKnown = true;
+    });
+    if (cur.length) groups.push(cur);
+    return groups;
+  };
+  const items = [];
+  body.split(/[,;\n]+|\s+i\s+|\s+oraz\s+|\s+a także\s+|\s+plus\s+|\s+jeszcze\s+/i).forEach(seg => {
+    const tk = seg.trim().split(/\s+/).filter(Boolean);
+    let name = [], lead = '';
+    const flush = trailing => {
+      if (!name.length) { return; }
+      const groups = splitKnown(name);
+      groups.forEach((g, gi) => {
+        let q = '';
+        if (trailing && gi === groups.length - 1) q = trailing;
+        else if (lead && gi === 0) q = lead;
+        const n = fix(g.join(' '));
+        if (n) items.push({ name: n, qty: q });
+      });
+      name = []; lead = '';
+    };
+    for (let i = 0; i < tk.length; i++) {
+      const w = tk[i];
+      if (isNum(w)) {
+        let q = numVal(w), unit = '';
+        if (tk[i + 1] && SHOP_UNIT.test(tk[i + 1])) { unit = shopUnitNorm(tk[i + 1]); i++; }
+        const qs = unit ? `${q} ${unit}` : q;
+        if (name.length) {
+          if (lead && splitKnown(name).length === 1) { flush(''); lead = qs; }   // „2 bułki 3 jogurty”: 3 należy do następnego
+          else flush(qs);                                                         // „bułka 2 sztuki”
+        } else lead = qs;
+      } else if (SHOP_UNIT.test(w) && !name.length && !lead) {
+        lead = `1 ${shopUnitNorm(w)}`;
+      } else name.push(w);
+    }
+    flush('');
+  });
+  return items;
+}
 const STORES = ['biedronk', 'lidl', 'kaufland', 'auchan', 'carrefour', 'netto', 'dino', 'stokrotk', 'lewiatan', 'zabk', 'aldi', 'polomarket', 'intermarche', 'apteka', 'apteki', 'rossmann', 'hebe', 'castorama', 'leroy', 'obi', 'action', 'pepco', 'mediamarkt', 'media expert', 'makro', 'selgros', 'targ', 'piekarni', 'warzywniak', 'mięsn', 'miesn'];
 const NUMW = { 'jeden': 1, 'jedna': 1, 'jedno': 1, 'dwa': 2, 'dwie': 2, 'trzy': 3, 'cztery': 4, 'pięć': 5, 'piec': 5, 'sześć': 6, 'szesc': 6, 'siedem': 7, 'osiem': 8, 'dziesięć': 10, 'dziesiec': 10, 'pół': '0,5', 'pol': '0,5' };
 const UNITS = /^(kg|kilo|kilogram\w*|g|gram\w*|dag|deko|l|litr\w*|opak\w*|paczk\w*|szt\w*|sztuk\w*|butelk\w*|puszk\w*|zgrzewk\w*)\b\.?\s*/i;
@@ -1588,15 +1751,44 @@ function runCommand(text) {
   const nav = [[/^(pokaz|otworz|przejdz)?\s*(kalendarz|przypomnienia)/, 'calendar'], [/^(pokaz|otworz|przejdz)?\s*(zakupy|liste zakupow|koszyk)$/, 'shopping'], [/^(pokaz|otworz|przejdz)?\s*(klient|baze)/, 'clients'], [/^(pokaz|otworz)?\s*(raport)/, 'report'], [/^(pokaz|otworz)?\s*(dzis|start|ekran glowny)$/, 'today']];
   for (const [rx, tab] of nav) if (rx.test(low)) { closeSheet(); if (tab === 'report') { UI.clientSub = 'report'; go('clients'); } else go(tab); toast('Gotowe.'); return; }
   // trasa
-  if (/zaplanuj|trase|trasa|trasy|jade do|pojade|odwiedze|odwiedzic/.test(low)) {
-    const date = /jutro/.test(low) ? ymd(addDays(1)) : ymd(new Date());
-    const cl = mentionedClients(text);
+  if (/zaplanuj|trase|trasa|trasy|jade do|pojade|odwiedze|odwiedzic|umow\w* wizyt|umow\w* spotkan/.test(low)) {
+    const dt = parseDate(text);
+    const date = dt ? dt.slice(0, 10) : ymd(new Date());
+    const hasTime = /\bo\s+(godz\S*\s+)?\d{1,2}(:\d{2})?\b/i.test(text);
+    const phone = parsePhone(text);
+    const addr = extractAddress(text);
+    const email = (text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [])[0] || '';
+    const person = text.match(/\b(?:osoba|kontakt|pan|pani)\s+([A-ZŁŚŻŹĆŃÓĘĄ][\wąćęłńóśźż-]+(?:\s+[A-ZŁŚŻŹĆŃÓĘĄ][\wąćęłńóśźż-]+)?)/);
     const startM = text.match(/\b(?:start|startuj[eę]?|zaczynam|ruszam)\s+(?:z|od|w)\s+(.+?)(?:,|$)/i);
+    // klientów z bazy szukaj w tekście bez adresu, telefonu i punktu startu (żeby „Rybnik” w adresie nie wybrał „Lewiatan Rybnik”)
+    let clean = text;
+    [addr.raw, startM && startM[0]].filter(Boolean).forEach(x => { clean = clean.replace(x, ' '); });
+    clean = clean.replace(/(?:\+48\s*)?\d{3}[\s-]?\d{3}[\s-]?\d{3}/g, ' ');
+    let cl = mentionedClients(clean);
+    const nm = extractVisitName(clean);
+    let created = null;
+    const nmHits = nm ? mentionedClients(nm) : [];
+    if (nmHits.length) cl = [...nmHits, ...cl.filter(c => !nmHits.includes(c))];
+    if (nm && !nmHits.length && !cl.some(c => norm(c.name).includes(norm(nm)) || norm(nm).includes(norm(c.name)))) {
+      created = { id: uid('cli'), name: nm, contact: person ? person[1] : '', phone, email, street: addr.street, postal: addr.postal, city: addr.city, coords: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      S.clients.push(created); cl = [created, ...cl.filter(c => c !== created)];
+    } else if (cl.length >= 1 && (phone || email || person || addr.street || addr.city)) {
+      const c = cl[0];
+      if (phone) c.phone = phone;
+      if (email) c.email = email;
+      if (person) c.contact = person[1];
+      if (addr.street || addr.city) { if (addr.street) c.street = addr.street; if (addr.postal) c.postal = addr.postal; if (addr.city) c.city = addr.city; if (addr.street) { c.coords = ''; c.geoFrom = ''; } }
+      c.updatedAt = new Date().toISOString();
+    }
     closeSheet();
     if (cl.length) {
-      cl.forEach(c => { if (!S.plans.some(p => p.date === date && p.clientId === c.id)) S.plans.push({ id: uid('plan'), clientId: c.id, date, done: false }); });
+      cl.forEach(c => {
+        let p = S.plans.find(x => x.date === date && x.clientId === c.id);
+        if (!p) { p = { id: uid('plan'), clientId: c.id, date, done: false }; S.plans.push(p); }
+        if (hasTime && cl.length === 1) p.time = dt.slice(11, 16);
+      });
       save();
-      const afterStart = () => { go('today'); optimizeRoute(date); };
+      const afterStart = () => { if (date === ymd(new Date())) go('today'); else go('today'); optimizeRoute(date, true); };
       if (startM) {
         const q = startM[1].trim(); const sc = mentionedClients(q)[0];
         if (sc && clientPos(sc)) { S.routeStart = { label: sc.name, ...clientPos(sc) }; save(); afterStart(); }
@@ -1604,12 +1796,15 @@ function runCommand(text) {
       } else if (/moj\w* lokalizacj|stad|tutaj|od siebie/.test(low)) {
         getMyPos().then(pos => { S.routeStart = { label: 'Moja lokalizacja', ...pos }; save(); afterStart(); }).catch(afterStart);
       } else afterStart();
-      toast(`Trasa${date !== ymd(new Date()) ? ' na jutro' : ''}: ${cl.map(c => c.name).join(', ')}`);
-    } else setTimeout(() => sheetPlan({ date }), 50);
+      const dayTxt = date === ymd(new Date()) ? 'dziś' : date === ymd(addDays(1)) ? 'jutro' : `${DOW_LONG[new Date(date).getDay()]} ${new Date(date).getDate()}.${pad(new Date(date).getMonth() + 1)}`;
+      const c0 = cl[0];
+      const det = cl.length === 1 ? [c0.phone && `📞 ${c0.phone}`, (c0.street || c0.city) && `📍 ${[c0.street, c0.postal, c0.city].filter(Boolean).join(' ')}`].filter(Boolean).join(' · ') : '';
+      toast(`${created ? '✨ Nowy klient · ' : ''}Wizyta ${dayTxt}${hasTime && cl.length === 1 ? ` ${dt.slice(11, 16)}` : ''}: ${cl.map(c => c.name).join(', ')}${det ? ` · ${det}` : ''}`);
+    } else setTimeout(() => sheetPlan({ date: date === ymd(addDays(1)) ? date : ymd(new Date()) }), 50);
     return;
   }
   // zakupy
-  const shopWords = /\b(kup|kupic|kupie|zakup|zakupy|dopisz do (listy|zakupow)|do koszyka|na liste|lista zakupow|do zakupow|brakuje)\b/;
+  const shopWords = /\b(kup|kupic|kupie|zakup|zakupy|dopisz do (listy|zakupow)|do koszyka|na liste|lista zakupow|do zakupow|brakuje|potrzebuje)\b/;
   const presetHit = SHOP_PRESETS.some(([, n]) => n.split(' / ').some(x => low.includes(norm(x).slice(0, 5))));
   if (shopWords.test(low) || (presetHit && !/zadzwon|przypomn|urodzin|wizyt|bylem|bylam|ofert|klient/.test(low))) {
     ensureLists();
@@ -1621,9 +1816,9 @@ function runCommand(text) {
       for (let i = 0; i < tk.length - 1; i++) { if (/^(na|do|w|z|dla)$/i.test(tk[i]) && norm(tk[i + 1]).startsWith(stem)) { tk.splice(i, /^list/i.test(tk[i + 1]) ? 3 : 2); break; } }
       body = tk.join(' ');
     }
-    body = body.replace(/^(proszę\s+)?(kup(ić|ie|ię)?|dopisz( do (listy|zakupów))?|dodaj( do (listy|zakupów|koszyka))?|zakupy|lista zakupów|na listę|do zakupów|brakuje( mi)?)[:\s,-]*/i, '')
-      .replace(/\b(do (listy|zakupów|koszyka)|na listę( zakupów)?)\b/gi, '');
-    const parts = body.split(/,|;|\s+i\s+|\s+oraz\s+|\s+a także\s+/i).map(splitProduct).filter(Boolean);
+    for (let k = 0; k < 3; k++) body = body.replace(/^\s*(proszę\s+)?((zrób|zrobić|zróbmy|trzeba zrobić|mam zrobić|zrób mi)\s+)?(zakupy|kup(ić|ie|ię)?|dopisz( do (listy|zakupów))?|dodaj( do (listy|zakupów|koszyka))?|lista zakupów|na listę|do zakupów|brakuje( mi)?|potrzebuję|potrzebne)\s*[:,-]?\s*/i, '');
+    body = body.replace(/\b(do (listy|zakupów|koszyka)|na listę( zakupów)?)\b/gi, '').replace(/\b(dzisiaj|dziś|jutro|pojutrze|w (sobotę|niedzielę|poniedziałek|wtorek|środę|czwartek|piątek)|o\s+(godz\S*\s+)?\d{1,2}(:\d{2})?)\b/gi, ' ');
+    const parts = parseShoppingItems(body);
     if (!parts.length) { closeSheet(); go('shopping'); return; }
     let list = target?.list;
     if (!list && target?.newName) { list = S.shoppingLists.find(l => norm(l.name) === norm(target.newName)); if (!list) { list = { id: uid('list'), name: target.newName, due: '', completed: false, createdAt: new Date().toISOString() }; S.shoppingLists.push(list); } }
@@ -1631,7 +1826,7 @@ function runCommand(text) {
     const dt = parseDate(text); if (list && dt && /jutro|dzis|dzisiaj|pojutrze|sobot|niedziel|poniedzial|wtor|srod|czwart|piat|o \d/.test(low)) { list.due = dt; list.completed = false; }
     parts.slice().reverse().forEach(p => addShop(p.name, p.qty));
     save(); closeSheet(); go('shopping');
-    toast(`🛒 ${activeList().name}: dodano ${parts.length} (${parts.map(p => p.name + (p.qty ? ` ×${p.qty}` : '')).join(', ')})`);
+    toast(`🛒 ${activeList().name}: ${parts.map(p => p.name + (p.qty ? ` · ${p.qty}` : '')).join(', ')}`);
     return;
   }
   quickGo(text);
