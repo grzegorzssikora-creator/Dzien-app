@@ -556,11 +556,12 @@ function itemRow(i, o = {}) {
   return `<div class="item ${i.done ? 'done' : ''}">
     <button class="chk ${i.done ? 'on' : ''}" data-act="toggle" data-id="${esc(i.id)}" data-src="${i.src}" aria-label="Zrobione">✓</button>
     <span class="time ${late ? 'late' : ''}">${o.date ? `${d.getDate()}.${pad(d.getMonth() + 1)}<small>${hm(d)}</small>` : hm(d)}</span>
-    <div class="tx"><b>${esc(i.e)} ${esc(i.title)}${i.prio === 'high' && !i.done ? ' 🔴' : ''}</b><small>${esc(i.sub || '')}</small>
+    <div class="tx" ${o.actions === false ? `data-act="edititem" data-id="${esc(i.id)}" data-src="${i.src}" style="cursor:pointer"` : ''}><b>${esc(i.e)} ${esc(i.title)}${i.prio === 'high' && !i.done ? ' 🔴' : ''}</b><small>${esc(i.sub || '')}</small>
       ${o.actions === false ? '' : `<div class="iacts">
         ${tel && !i.done ? `<a class="mini" href="tel:${esc(tel)}">📞 ${esc(i.phone)}</a>` : ''}
         <a class="mini" href="${esc(g)}" target="_blank" rel="noopener">📆 Google</a>
         ${!i.done && !i.yearly ? `<button class="mini" data-act="snooze" data-id="${esc(i.id)}" data-src="${i.src}">⏰ Jutro</button>` : ''}
+        <button class="mini" data-act="edititem" data-id="${esc(i.id)}" data-src="${i.src}">✏️ Zmień</button>
         <button class="mini" data-act="delsched" data-id="${esc(i.id)}" data-src="${i.src}" aria-label="Usuń">🗑</button>
       </div>`}
     </div>
@@ -714,13 +715,17 @@ function viewToday() {
     heroHtml = `
       <div class="tile hero" style="background:${late ? 'var(--sun)' : 'var(--lime)'}">
         <span class="deco">${esc(next.e)}</span>
-        <div class="kick"><b>${late ? 'ZALEGŁE' : 'TERAZ'}</b>${esc(when(next.dt))}</div>
+        <div class="kick">${(() => { const d = new Date(next.dt), mins = Math.round((d - now) / 60000), dd = dayDiff(d);
+          const badge = late ? 'ZALEGŁE' : mins <= 60 ? (mins <= 1 ? 'TERAZ' : `ZA ${mins} MIN`) : dd === 0 ? 'DZIŚ' : dd === 1 ? 'JUTRO' : 'NASTĘPNE';
+          const txt = late ? when(next.dt) : (dd === 0 || dd === 1) ? hm(d) : when(next.dt);
+          return `<b>${badge}</b>${esc(txt)}`; })()}</div>
         <div class="title">${esc(next.title)}</div>
         <div class="sub">${esc(next.sub || '')}${next.phone ? ` · ${esc(next.phone)}` : ''}</div>
         <div class="row">
           <button class="btn btn-ink" data-act="toggle" data-id="${esc(next.id)}" data-src="${next.src}">✓ Zrobione</button>
           ${tel ? `<a class="btn btn-line" href="tel:${esc(tel)}">📞 ${esc(next.phone)}</a>` : ''}
           ${next.yearly ? '' : `<button class="btn btn-line" data-act="snooze" data-id="${esc(next.id)}" data-src="${next.src}">⏰ Jutro</button>`}
+          <button class="btn btn-line" data-act="edititem" data-id="${esc(next.id)}" data-src="${next.src}">✏️ Zmień</button>
         </div>
       </div>`;
   } else {
@@ -963,7 +968,7 @@ function viewShopping() {
     ${tpls.length ? `<span class="lab">📋 Szablony (dotknij, aby dodać brakujące)</span><div class="chips">${tpls.map((t, i) => `<button class="chip" data-act="tplapply" data-i="${i}">📋 ${esc(t.name)} <span style="opacity:.5">${t.items.length}</span></button><button class="chip" data-act="tpldel" data-i="${i}" aria-label="Usuń szablon ${esc(t.name)}">✕</button>`).join('')}</div>` : ''}
 
     <div class="card">${open.length ? open.map(i => `<div class="shop">
-        <button class="chk" data-act="buy" data-id="${esc(i.id)}" aria-label="Kupione">✓</button><b>${esc(i.name)}</b>
+        <button class="chk" data-act="buy" data-id="${esc(i.id)}" aria-label="Kupione">✓</button><b data-act="itemedit" data-id="${esc(i.id)}" style="cursor:pointer">${esc(i.name)}</b>
         <span class="qty"><button data-act="qty" data-id="${esc(i.id)}" data-d="-1" aria-label="Mniej">−</button><button class="v" data-act="qtyedit" data-id="${esc(i.id)}">${esc(i.qty || '1')}</button><button data-act="qty" data-id="${esc(i.id)}" data-d="1" aria-label="Więcej">+</button></span>
         <button class="x" data-act="delitem" data-id="${esc(i.id)}" aria-label="Usuń">✕</button></div>`).join('')
       : `<div class="empty"><b>🛒</b>Lista „${esc(list.name)}” jest pusta.<br>Wpisz produkt albo dotknij kafelka poniżej.</div>`}</div>
@@ -1221,8 +1226,10 @@ async function importContactsPicker() {
 /* ----- WIZYTA ----- */
 function sheetVisit(opts = {}) {
   F = { kind: 'visit', clientId: opts.clientId || null, status: opts.status || 'Zainteresowany', dt: '', allowNone: true, manual: false, prio: 'normal', date: ymd(new Date()), plan: opts.plan || null, goalAuto: true };
+  const ev = opts.editVisit ? S.visits.find(x => x.id === opts.editVisit) : null;
+  if (ev) Object.assign(F, { editId: ev.id, clientId: ev.clientId, status: ev.status || 'Zainteresowany', dt: ev.reminderDateTime || '', manual: true, prio: ev.reminderPriority || 'normal', goalAuto: false, date: ev.date });
   const recent = recentClients();
-  openSheet(`${head('Nowa wizyta')}
+  openSheet(`${head(ev ? 'Edytuj wizytę' : 'Nowa wizyta')}
   <form class="sh-body" data-form="visit" autocomplete="off">
     <div>
       <span class="lab">1 · Kto?</span>
@@ -1260,12 +1267,21 @@ function sheetVisit(opts = {}) {
       <span class="lab" style="margin-top:6px">Dokładny termin telefonu</span><input class="inp" type="datetime-local" id="fRaw">
     </div></details>
   </form>
-  <div class="sh-foot"><button class="btn btn-ink btn-big" data-act="savevisit">✓ Zapisz wizytę</button></div>`);
+  <div class="sh-foot">${ev ? `<div class="grid2" style="grid-template-columns:1fr auto"><button class="btn btn-ink btn-big" data-act="savevisit">✓ Zapisz zmiany</button><button class="btn btn-soft btn-big" style="width:auto;padding:0 18px" data-act="delvisitfull" data-id="${esc(ev.id)}">🗑</button></div>` : `<button class="btn btn-ink btn-big" data-act="savevisit">✓ Zapisz wizytę</button>`}</div>`);
   renderClientBox();
   setStatus(F.status);
   attachAc('fContact', 'fPhone');
   if (opts.prefill) applyPrefill(opts.prefill);
   if (F.clientId) fillFromClient(F.clientId);
+  if (ev) {
+    const set = (id, v) => { const e = $(id); if (e && v != null) e.value = v; };
+    set('fNotes', ev.notes || ''); set('fDate', ev.date || ymd(new Date())); set('fGoal', ev.reminderNote || '');
+    if (ev.contact) set('fContact', ev.contact); if (ev.phone) set('fPhone', ev.phone);
+    document.querySelectorAll('#fPrio button').forEach(b => b.classList.toggle('on', b.dataset.p === F.prio));
+    document.querySelectorAll('#fTags .tag').forEach(b => b.classList.toggle('on', (ev.notes || '').includes(`• ${b.textContent.trim()}`)));
+    const h = $('fHint'); if (h) h.textContent = '';
+    refreshWhen();
+  }
 }
 function renderClientBox() {
   const box = $('fClientBox'); if (!box) return;
@@ -1337,6 +1353,17 @@ function saveVisit() {
   const fields = { industry: v('fIndustry'), contact, phone, email: v('fEmail'), nip: v('fNip'), street, postal, city, coords: parseCoords(v('fCoords')) ? v('fCoords') : '' };
   if (c) { Object.entries(fields).forEach(([k, val]) => { if (val) c[k] = val; }); c.updatedAt = new Date().toISOString(); }
   else { c = { id: uid('cli'), name, ...fields, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; S.clients.push(c); }
+  if (F.editId) {
+    const ov = S.visits.find(x => x.id === F.editId);
+    if (ov) {
+      const dtChanged = (ov.reminderDateTime || '') !== (F.dt || '');
+      Object.assign(ov, { clientId: c.id, clientName: c.name, contact: c.contact || '', phone: c.phone || '', address: [c.street, c.postal, c.city].filter(Boolean).join(', '), coords: c.coords || '', date, status: F.status, notes: v('fNotes'), reminderDateTime: F.dt || '', reminderPriority: F.prio, reminderNote: F.dt ? v('fGoal') : '', reminderCompleted: dtChanged ? false : !!ov.reminderCompleted, updatedAt: new Date().toISOString() });
+      rememberContact(contact || c.name, phone, c.name);
+      save(); closeSheet(); render();
+      toast(`Zapisano zmiany: ${c.name}${ov.reminderDateTime ? `, telefon ${when(ov.reminderDateTime)}` : ''}`);
+      return;
+    }
+  }
   const visit = {
     id: uid('vis'), clientId: c.id, clientName: c.name, contact: c.contact || '', phone: c.phone || '',
     address: [c.street, c.postal, c.city].filter(Boolean).join(', '), coords: c.coords || '', date, status: F.status,
@@ -1358,7 +1385,9 @@ function saveVisit() {
 function sheetRemember(opts = {}) {
   const base = opts.date ? (() => { const d = new Date(opts.date); d.setHours(10, 0, 0, 0); return dtl(d); })() : dtl(addDays(1, 9));
   F = { kind: 'rem', cat: opts.cat || CATS[0].k, dt: opts.dt || base, allowNone: false, prio: 'normal', rel: '' };
-  openSheet(`${head('Pamiętaj o…')}
+  const er = opts.edit ? S.quickReminders.find(x => x.id === opts.edit) : null;
+  if (er) { Object.assign(F, { editId: er.id, cat: er.category || CATS[0].k, dt: er.reminderDateTime || base, prio: er.reminderPriority || 'normal', rel: er.birthdayRelation || '' }); opts = { ...opts, target: er.rawTarget || (er.birthdayRelation ? '' : er.target) || '', phone: er.phone || '', details: er.details || '' }; }
+  openSheet(`${head(er ? 'Edytuj przypomnienie' : 'Pamiętaj o…')}
   <form class="sh-body" data-form="rem" autocomplete="off">
     <div><span class="lab">O czym?</span>
       <div class="pick p6">${CATS.map(c => `<button type="button" class="ptile" style="--pc:${c.c}" data-act="fcat" data-k="${esc(c.k)}"><span class="e">${c.e}</span><b>${esc(c.l)}</b></button>`).join('')}</div></div>
@@ -1380,8 +1409,15 @@ function sheetRemember(opts = {}) {
     <label class="toggle"><input type="checkbox" id="fGoogle" checked> 📆 Otwórz w Kalendarzu Google po zapisaniu</label>
     <details class="more"><summary>Dokładna data i godzina</summary><div class="in"><input class="inp" type="datetime-local" id="fRaw"></div></details>
   </form>
-  <div class="sh-foot"><button class="btn btn-ink btn-big" data-act="saverem">✓ Zapisz przypomnienie</button></div>`);
+  <div class="sh-foot">${er ? `<div class="grid2" style="grid-template-columns:1fr auto"><button class="btn btn-ink btn-big" data-act="saverem">✓ Zapisz zmiany</button><button class="btn btn-soft btn-big" style="width:auto;padding:0 18px" data-act="delremfull" data-id="${esc(er.id)}">🗑</button></div>` : `<button class="btn btn-ink btn-big" data-act="saverem">✓ Zapisz przypomnienie</button>`}</div>`);
   setCat(F.cat); refreshWhen();
+  if (er) {
+    document.querySelectorAll('#fPrio button').forEach(b => b.classList.toggle('on', b.dataset.p === F.prio));
+    document.querySelectorAll('[data-act="frel"]').forEach(b => b.classList.toggle('on', b.dataset.k === F.rel));
+    const y = $('fYearly'); if (y) y.checked = !!er.repeat10Years;
+    const g = $('fGoogle'); if (g) g.checked = false;
+    const raw = $('fRaw'); if (raw) raw.value = F.dt;
+  }
   attachAc('fTarget', 'fRemPhone');
   $('fTarget').addEventListener('change', e => {
     const c = S.clients.find(x => norm(x.name) === norm(e.target.value));
@@ -1413,6 +1449,18 @@ function saveRem() {
   const title = rel && target ? `${target} (${rel.replace(/^\S+\s/, '')})` : (rel && !target ? rel : (target || clean));
   const r = { id: uid('rem'), category: F.cat, target: title, rawTarget: target, birthdayRelation: rel, repeat10Years: bday && !!$('fYearly')?.checked, phone: F.cat === '🎒 Zabrać' ? '' : v('fRemPhone'), reminderDateTime: F.dt, reminderPriority: F.prio, details: v('fDetails'), reminderCompleted: false, createdAt: new Date().toISOString() };
   const wantGoogle = !!$('fGoogle')?.checked;
+  if (F.editId) {
+    const or = S.quickReminders.find(x => x.id === F.editId);
+    if (or) {
+      const dtChanged = or.reminderDateTime !== r.reminderDateTime;
+      Object.assign(or, { ...r, id: or.id, createdAt: or.createdAt, reminderCompleted: dtChanged ? false : !!or.reminderCompleted, doneYears: dtChanged ? [] : or.doneYears, updatedAt: new Date().toISOString() });
+      if (or.phone && target) rememberContact(target, or.phone);
+      save(); closeSheet(); render();
+      const msg2 = `Zapisano zmiany: ${when(or.reminderDateTime)}`;
+      if (wantGoogle) openGoogle(gcalLink(`${or.category}: ${or.target}`, or.reminderDateTime, [or.phone && `Telefon: ${or.phone}`, or.details].filter(Boolean).join('\n'), '', or.repeat10Years), msg2); else toast(msg2);
+      return;
+    }
+  }
   S.quickReminders.unshift(r);
   if (r.phone && target) rememberContact(target, r.phone);
   save(); closeSheet(); render();
@@ -1497,7 +1545,7 @@ function sheetClient(id) {
       ${c.email ? `<a class="btn btn-soft" href="mailto:${esc(c.email)}">✉️ ${esc(c.email)}</a>` : ''}
     </div>
     <div><span class="lab">Historia (${vs.length})</span>
-      ${vs.length ? `<div class="hist">${vs.map(v => { const s = STATUS[v.status] || STATUS['Zainteresowany']; return `<div style="--c:${s.c}"><b>${esc(dateLabel(v.date))}</b> · ${s.e} ${esc(s.l)}${v.reminderDateTime ? ` · 📞 ${esc(when(v.reminderDateTime))}${v.reminderCompleted ? ' ✓' : ''}` : ''}${v.notes ? `<p>${esc(v.notes)}</p>` : ''}<button class="mini" style="margin-top:6px;min-height:30px;font-size:11.5px" data-act="delvisit" data-id="${esc(v.id)}">🗑 Usuń wpis</button></div>`; }).join('')}</div>` : '<p class="hint">Jeszcze bez wizyt.</p>'}
+      ${vs.length ? `<div class="hist">${vs.map(v => { const s = STATUS[v.status] || STATUS['Zainteresowany']; return `<div style="--c:${s.c}"><b>${esc(dateLabel(v.date))}</b> · ${s.e} ${esc(s.l)}${v.reminderDateTime ? ` · 📞 ${esc(when(v.reminderDateTime))}${v.reminderCompleted ? ' ✓' : ''}` : ''}${v.notes ? `<p>${esc(v.notes)}</p>` : ''}<span style="display:flex;gap:6px;margin-top:6px"><button class="mini" style="min-height:30px;font-size:11.5px" data-act="editvisit" data-id="${esc(v.id)}">✏️ Edytuj</button><button class="mini" style="min-height:30px;font-size:11.5px" data-act="delvisit" data-id="${esc(v.id)}">🗑 Usuń wpis</button></span></div>`; }).join('')}</div>` : '<p class="hint">Jeszcze bez wizyt.</p>'}
     </div>
     <details class="more"><summary>Edytuj dane klienta</summary><div class="in">
       <input class="inp" id="eName" value="${esc(c.name)}" placeholder="Nazwa">
@@ -2353,6 +2401,26 @@ const ACT = {
     setTimeout(() => $('qtyIn')?.select(), 300);
   },
   qtypick: t => { $('qtyIn').value = t.textContent.trim(); },
+  edititem: t => {
+    const id = t.dataset.id, src = t.dataset.src;
+    if (src === 'visit') { closeSheet(); setTimeout(() => sheetVisit({ editVisit: id }), 40); }
+    else if (src === 'rem') { closeSheet(); setTimeout(() => sheetRemember({ edit: String(id).split('@')[0] }), 40); }
+    else if (src === 'shop') { closeSheet(); S.activeShoppingListId = id; save(); go('shopping'); setTimeout(() => document.getElementById('slName')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200); }
+  },
+  editvisit: t => { closeSheet(); setTimeout(() => sheetVisit({ editVisit: t.dataset.id }), 40); },
+  delvisitfull: t => { if (!sure(t, 'Na pewno?')) return; S.visits = S.visits.filter(v => v.id !== t.dataset.id); save(); closeSheet(); render(); toast('Usunięto wizytę.'); },
+  delremfull: t => { if (!sure(t, 'Na pewno?')) return; S.quickReminders = S.quickReminders.filter(r => r.id !== t.dataset.id); save(); closeSheet(); render(); toast('Usunięto przypomnienie.'); },
+  itemedit: t => {
+    const it = S.shoppingList.find(i => i.id === t.dataset.id); if (!it) return; F = { kind: 'item', id: it.id };
+    openSheet(`${head('Edytuj produkt')}<form class="sh-body" data-form="itemedit">
+      <div><span class="lab">Nazwa</span><input class="inp" id="ieName" value="${esc(it.name)}" style="font-size:19px;font-weight:800"></div>
+      <div><span class="lab">Ilość</span><input class="inp" id="ieQty" value="${esc(it.qty || '')}" placeholder="np. 2, 1,5 kg, 3 opak."><div class="tags" style="margin-top:8px">${['1', '2', '3', '5', '6 szt.', '10 szt.', '0,5 kg', '1 kg', '1 l', '2 l', '2 opak.'].map(q => `<button type="button" class="tag plain" data-act="iepick">${q}</button>`).join('')}</div></div>
+      ${S.shoppingLists.length > 1 ? `<div><span class="lab">Lista</span><select class="inp" id="ieList">${S.shoppingLists.map(l => `<option value="${esc(l.id)}" ${l.id === it.listId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="grid2" style="grid-template-columns:1fr auto"><button class="btn btn-ink btn-big" type="submit">✓ Zapisz zmiany</button><button type="button" class="btn btn-soft btn-big" style="width:auto;padding:0 18px" data-act="iedel">🗑</button></div>
+    </form>`);
+  },
+  iepick: t => { $('ieQty').value = t.textContent.trim(); },
+  iedel: t => { if (!sure(t, 'Usunąć?')) return; S.shoppingList = S.shoppingList.filter(i => i.id !== F.id); save(); closeSheet(); render(); },
   sldue: t => {
     const l = activeList(); const k = t.dataset.k; const d = new Date();
     if (k === 'none') l.due = '';
@@ -2519,6 +2587,10 @@ document.addEventListener('submit', e => {
     if (!parts.length) { inp.focus(); return; }
     parts.slice().reverse().forEach((n, i, arr) => addShop(n, i === arr.length - 1 ? qty : ''));
     save(); render(); $('shopIn')?.focus();
+  } else if (f === 'itemedit') {
+    const it = S.shoppingList.find(i => i.id === F.id);
+    if (it) { const n = $('ieName').value.trim(); if (n) it.name = n; it.qty = $('ieQty').value.trim(); const l = $('ieList'); if (l) it.listId = l.value; }
+    save(); closeSheet(); render(); toast('Zapisano zmiany.');
   } else if (f === 'qty') {
     const it = S.shoppingList.find(i => i.id === F.id); if (it) it.qty = $('qtyIn').value.trim(); save(); closeSheet(); render();
   } else if (f === 'tpl') {
