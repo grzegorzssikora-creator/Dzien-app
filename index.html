@@ -2065,6 +2065,8 @@ function sheetSettings() {
       <span class="h" style="font-size:20px">🔔 Przypomnienia w telefonie</span>
       <p class="hint" id="exactInfo">Każda sprawa z datą dzwoni jak alarm: z wibracją, o czasie, także przy zamkniętej aplikacji.</p>
       <div class="acts"><button class="btn btn-ink" data-act="notiftest">🔔 Wyślij test za 10 s</button><button class="btn btn-soft" data-act="exactset">⏰ Dokładne alarmy</button></div>
+      <button class="btn btn-soft" data-act="lndiag">🩺 Diagnostyka powiadomień</button>
+      <div id="lnDiag" class="hint"></div>
       <a class="btn btn-soft" href="https://github.com/grzegorzssikora-creator/dzien-app/releases/latest/download/Dzien.apk">⬇️ Pobierz najnowszą wersję aplikacji</a>
     </div>` : `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--lime);color:#17150f">
       <span class="h" style="font-size:20px">📲 Aplikacja Android</span>
@@ -2349,14 +2351,32 @@ const Native = (() => {
       const cancel = [...have].filter(id => !want.has(id)).map(id => ({ id }));
       if (cancel.length) await LN.cancel({ notifications: cancel });
       const add = wanted.filter(n => !have.has(n.id));
-      if (add.length) await LN.schedule({ notifications: add });
-    } catch (e) {}
+      let err = '';
+      for (const n of add) {
+        try { await LN.schedule({ notifications: [n] }); }
+        catch (e1) {
+          err = (e1 && e1.message) || String(e1);
+          try { const { actionTypeId, extra, ...plain } = n; await LN.schedule({ notifications: [plain] }); } catch (e2) { err = (e2 && e2.message) || String(e2); }
+        }
+      }
+      try { localStorage.setItem('od-ln-last', JSON.stringify({ at: new Date().toISOString(), planned: wanted.length, added: add.length, err })); } catch (e) {}
+    } catch (e) { try { localStorage.setItem('od-ln-last', JSON.stringify({ at: new Date().toISOString(), err: (e && e.message) || String(e) })); } catch (e2) {} }
+  }
+  async function diag() {
+    const out = {};
+    try { out.enabled = LN.areEnabled ? (await LN.areEnabled()).value : '?'; } catch (e) { out.enabled = 'błąd: ' + e.message; }
+    try { out.perm = (await LN.checkPermissions()).display; } catch (e) { out.perm = '?'; }
+    out.exact = await exactStatus();
+    try { const p = await LN.getPending(); const list = (p.notifications || []).map(n => ({ t: n.title, at: n.schedule && n.schedule.at })).sort((a, b) => new Date(a.at) - new Date(b.at)); out.pending = list.length; out.next = list[0] || null; } catch (e) { out.pending = 'błąd: ' + e.message; }
+    try { out.last = JSON.parse(localStorage.getItem('od-ln-last') || 'null'); } catch (e) {}
+    out.ready = ready;
+    return out;
   }
   function changed() { if (!ready) return; clearTimeout(timer); timer = setTimeout(reschedule, 800); }
   async function test() {
     if (!ready) { await init(); }
-    try { await LN.schedule({ notifications: [{ id: 7, title: '🔔 Test przypomnienia', body: 'Tak będą wyglądać przypomnienia z aplikacji Dzień.', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'przypomnienia' }] }); toast('Za 10 sekund przyjdzie testowe przypomnienie. Możesz zamknąć aplikację.'); }
-    catch (e) { toast('Nie udało się zaplanować testu. Sprawdź zgodę na powiadomienia.'); }
+    try { await LN.schedule({ notifications: [{ id: 7, title: '🔔 Test przypomnienia', body: 'Rozwiń, żeby zobaczyć przyciski.', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'przypomnienia', actionTypeId: 'z_tel', extra: { id: 'test', src: 'test', phone: '' } }] }); toast('Za 10 sekund przyjdzie testowe przypomnienie. Możesz zamknąć aplikację.'); }
+    catch (e) { try { await LN.schedule({ notifications: [{ id: 8, title: '🔔 Test przypomnienia', body: 'Bez przycisków', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'przypomnienia' }] }); toast('Test bez przycisków za 10 s. Błąd przycisków: ' + ((e && e.message) || e)); } catch (e2) { toast('Nie udało się zaplanować testu: ' + ((e2 && e2.message) || e2)); } }
   }
   async function pickContact() {
     if (!CT) return null;
@@ -2378,7 +2398,7 @@ const Native = (() => {
     const r = await SR.start({ language: 'pl-PL', maxResults: 1, prompt: 'Powiedz, co zrobić', partialResults: false, popup: true });
     return (r && r.matches && r.matches[0]) || '';
   }
-  return { isNative, init, reschedule, changed, test, exactStatus, openExactSettings, pickContact, allContacts, listen, get hasSpeech() { return !!SR; }, get hasContacts() { return !!CT; } };
+  return { isNative, diag, init, reschedule, changed, test, exactStatus, openExactSettings, pickContact, allContacts, listen, get hasSpeech() { return !!SR; }, get hasContacts() { return !!CT; } };
 })();
 
 /* ================= ZDARZENIA ================= */
@@ -2500,6 +2520,21 @@ const ACT = {
   impcontacts: () => importContactsPicker(),
   chkupd: () => checkUpdate(true),
   notiftest: () => Native.test(),
+  lndiag: async () => {
+    const box = $('lnDiag'); if (!box) return; box.textContent = 'Sprawdzam…';
+    await Native.reschedule();
+    const d = await Native.diag();
+    const yes = v => v === true || v === 'granted' ? '✅' : '❌';
+    box.innerHTML = [
+      `${yes(d.enabled)} Powiadomienia włączone: <b>${esc(String(d.enabled))}</b>`,
+      `${yes(d.perm)} Zgoda: <b>${esc(String(d.perm))}</b>`,
+      `${yes(d.exact)} Dokładne alarmy: <b>${esc(String(d.exact))}</b>`,
+      `📋 Zaplanowane przypomnienia: <b>${esc(String(d.pending))}</b>`,
+      d.next ? `⏭️ Najbliższe: <b>${esc(d.next.t)}</b> · ${esc(d.next.at ? when(dtl(new Date(d.next.at))) : '?')}` : '⏭️ Brak zaplanowanych',
+      d.last ? `🕘 Ostatnie planowanie: ${esc(String(d.last.planned ?? '?'))} spraw${d.last.err ? ` · ⚠️ błąd: <b>${esc(d.last.err)}</b>` : ' · bez błędów'}` : '',
+      `Moduł gotowy: ${d.ready ? '✅' : '❌'} · wersja ${APP_VERSION}`
+    ].filter(Boolean).join('<br>');
+  },
   exactset: () => Native.openExactSettings(),
   delcontacts: t => { if (!sure(t, 'Na pewno usunąć kontakty z aplikacji?')) return; S.contacts = []; save(); sheetSettings(); toast('Usunięto kontakty z aplikacji (w telefonie zostają).'); },
   notif: async () => {
@@ -2753,7 +2788,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
