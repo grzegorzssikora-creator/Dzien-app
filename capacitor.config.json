@@ -1,0 +1,19 @@
+{
+  "appId": "pl.dzien.organizer",
+  "appName": "Dzień.",
+  "webDir": "www",
+  "server": {
+    "url": "https://grzegorzssikora-creator.github.io/Dzien-app/",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f3efe6"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#ff5a36"
+    }
+  }
+}
