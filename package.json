@@ -1,0 +1,16 @@
+{
+  "name": "klubowa-wymiana",
+  "version": "1.0.0",
+  "description": "Platforma wymiany usług między sponsorami-przedsiębiorcami Ruchu Chorzów i Wisły Kraków oraz katalog zniżek dla kibiców",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=22.5" },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
