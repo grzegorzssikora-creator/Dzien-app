@@ -80,3 +80,7 @@ button:disabled { opacity: .6; cursor: default; }
 .toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: .6rem 1rem; border-radius: 8px; z-index: 20; }
 .footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 1.5rem; }
 .contact { font-size: .875rem; background: #f8fafc; border-radius: 8px; padding: .5rem .6rem; }
+
+.tier { display: inline-block; font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; background: #fef3c7; color: #92400e; margin-right: .25rem; font-weight: 600; }
+.price { font-size: 1.15rem; font-weight: 700; }
+.contact.unclaimed { background: #f1f5f9; color: var(--muted); }

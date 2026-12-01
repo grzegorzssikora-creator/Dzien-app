@@ -1,7 +1,7 @@
 'use strict';
 // Klubowa Sieć Biznesu — frontend (vanilla JS, bez zależności).
 
-const state = { user: null, meta: { clubs: [], categories: [] } };
+const state = { user: null, meta: { clubs: [], tiers: [], categories: [] } };
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 
@@ -59,9 +59,19 @@ const clubOptions = (selected = '', any = true) =>
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('pl-PL');
 const formData = (form) => Object.fromEntries(new FormData(form));
 
+const tierBadge = (tier) => (tier ? `<span class="tier">${esc(tier)}</span>` : '');
+const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+
 function contactBlock(b) {
   if (!b) return '';
   const c = b.company || {};
+  if (b.unclaimed) {
+    return `<div class="contact unclaimed">
+      Ta firma jeszcze nie dołączyła do platformy, więc nie ma tu jej ofert.
+      Profil powstał na podstawie publicznych informacji o sponsorach klubu.
+      ${safeUrl(b.source) ? `<br><a href="${esc(b.source)}" target="_blank" rel="noopener noreferrer">Źródło</a>` : ''}
+    </div>`;
+  }
   return `<div class="contact">
     <b>${esc(c.name)}</b>${c.city ? ' · ' + esc(c.city) : ''}<br>
     ${esc(b.contactName)} · <a href="mailto:${esc(b.email)}">${esc(b.email)}</a>
@@ -99,14 +109,14 @@ function renderNav() {
   }
   let html = '';
   if (u.role === 'fan') {
-    html += link('#/oferty', 'Oferty dla kibiców') + link('#/firmy', 'Firmy wspierające');
+    html += link('#/oferty', 'Kup u sponsorów') + link('#/firmy', 'Sponsorzy klubu');
   } else {
     html +=
-      link('#/gielda', 'Giełda usług') +
+      link('#/gielda', 'Giełda sponsorów') +
       link('#/potrzeby', 'Potrzeby') +
       link('#/wymiany', 'Moje wymiany') +
       link('#/moje', 'Moje ogłoszenia') +
-      link('#/firmy', 'Katalog firm') +
+      link('#/firmy', 'Sponsorzy') +
       link('#/oferty', 'Dla kibiców');
   }
   html += link('#/profil', 'Profil') + `<button id="logout">Wyloguj</button>`;
@@ -159,14 +169,14 @@ async function viewHome() {
   $app.innerHTML = `
   <section class="hero">
     <div>
-      <h1>Biznes, który gra do jednej bramki</h1>
-      <p>Platforma dla przedsiębiorców, którzy wspierają <b>Ruch Chorzów</b> i <b>Wisłę Kraków</b>.
-      Firmy wymieniają się usługami między sobą, a kibice po zalogowaniu widzą, z jakich zniżek mogą skorzystać,
-      wspierając przy tym biznesy, które wspierają ich klub.</p>
+      <h1>Kupuj u tych, którzy sponsorują Twój klub</h1>
+      <p>Wisłę Kraków sponsoruje m.in. krakowska palarnia kawy, ale większość kibiców o tym nie wie.
+      Tutaj kibic po zalogowaniu widzi <b>wszystkich sponsorów swojego klubu</b> i ich produkty, a firmy-sponsorzy
+      <b>handlują i wymieniają się usługami między sobą</b>. Palarnia dostarcza kawę do biura innego sponsora, a drukarnia drukuje ulotki pizzerii.</p>
       <div class="stats">
         ${s.clubs.map((c) => `<div class="stat ${esc(c.id)}"><span class="small muted">${esc(clubName(c.id))}</span>
-          <b>${c.businesses}</b><span class="small">firm wspierających · ${c.fanOffers} ofert dla kibiców</span></div>`).join('')}
-        <div class="stat"><span class="small muted">Giełda B2B</span><b>${s.b2bOffers}</b><span class="small">ofert usług · ${s.openNeeds} potrzeb</span></div>
+          <b>${c.businesses}</b><span class="small">sponsorów · ${c.fanOffers} produktów dla kibiców</span></div>`).join('')}
+        <div class="stat"><span class="small muted">Między sponsorami</span><b>${s.b2bOffers}</b><span class="small">ofert sponsor–sponsor · ${s.openNeeds} potrzeb</span></div>
         <div class="stat"><span class="small muted">Zrealizowane</span><b>${s.completedExchanges}</b><span class="small">wymian między firmami</span></div>
       </div>
       <p><a class="btn" href="#/rejestracja">Dołącz za darmo</a> <a class="btn secondary" href="#/logowanie">Mam konto</a></p>
@@ -175,18 +185,18 @@ async function viewHome() {
       <h2 style="margin-top:0">Jak to działa?</h2>
       <b>Dla przedsiębiorców</b>
       <ol class="steps">
-        <li>Załóż profil firmy i zaznacz, który klub wspierasz.</li>
-        <li>Dodaj usługi, które możesz zaoferować innym firmom (barter, rabat).</li>
-        <li>Masz potrzebę, np. <i>wydrukować ulotki</i>? Dodaj ogłoszenie, a firmy z sieci zaproponują wymianę.</li>
-        <li>Dodaj zniżkę dla kibiców — zyskasz nowych klientów.</li>
+        <li>Załóż profil firmy i zaznacz, który klub sponsorujesz.</li>
+        <li>Dodaj produkty dla kibiców, z ceną, zniżką i linkiem do sklepu.</li>
+        <li>Dodaj ofertę dla innych sponsorów, np. <i>kawa do biura</i>, za barter lub z rabatem.</li>
+        <li>Potrzebujesz czegoś, np. <i>wydrukować ulotki</i>? Dodaj ogłoszenie, a inni sponsorzy zaproponują wymianę.</li>
       </ol>
       <b>Dla kibiców</b>
       <ol class="steps">
         <li>Zarejestruj się jako kibic swojego klubu.</li>
-        <li>Przeglądaj zniżki od firm, które wspierają Twój klub.</li>
-        <li>Korzystaj z usług i wspieraj tych, którzy wspierają klub.</li>
+        <li>Zobacz, kto sponsoruje klub i co możesz u tych firm kupić.</li>
+        <li>Kupuj u sponsorów, często ze zniżką dla kibiców.</li>
       </ol>
-      <p class="small muted">Konta demo (hasło <code>demo1234</code>): drukarnia@demo.pl, pizzeria@demo.pl, kibic.ruch@demo.pl, kibic.wisla@demo.pl</p>
+      <p class="small muted">Konta demo (hasło <code>demo1234</code>): kibic.wisla@demo.pl, palarnia@demo.pl, kancelaria@demo.pl</p>
     </div>
   </section>`;
 }
@@ -214,6 +224,7 @@ function viewLogin() {
 function companyFields(c = {}) {
   return `
     <label>Nazwa firmy <input name="company.name" required value="${esc(c.name)}"></label>
+    <label>Poziom sponsoringu <select name="company.tier">${state.meta.tiers.map((t) => `<option ${t === c.tier ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     <div class="row">
       <label>Branża <select name="company.industry">${catOptions(c.industry)}</select></label>
       <label>Miasto <input name="company.city" value="${esc(c.city)}"></label>
@@ -243,7 +254,7 @@ function viewRegister() {
         <b>Kim jesteś?</b>
         <div class="choice">
           <label><input type="radio" name="role" value="fan" checked> Kibic</label>
-          <label><input type="radio" name="role" value="business"> Przedsiębiorca / sponsor</label>
+          <label><input type="radio" name="role" value="business"> Firma sponsorująca / partner klubu</label>
         </div>
       </div>
       <div>
@@ -266,7 +277,7 @@ function viewRegister() {
   const form = document.getElementById('f');
   const renderClubs = () => {
     const business = form.role.value === 'business';
-    document.getElementById('clubs-label').textContent = business ? 'Które kluby wspierasz?' : 'Twój klub';
+    document.getElementById('clubs-label').textContent = business ? 'Które kluby sponsorujesz?' : 'Twój klub';
     document.getElementById('clubs').innerHTML = state.meta.clubs
       .map((c, i) => `<label><input type="${business ? 'checkbox' : 'radio'}" name="clubs" value="${esc(c.id)}" ${i === 0 ? 'checked' : ''}> ${esc(c.name)}</label>`)
       .join('');
@@ -292,13 +303,15 @@ function offerCard(o, { mine = false } = {}) {
   const fan = o.audience === 'fans';
   const canPropose = !mine && !fan && state.user.role === 'business' && o.ownerId !== state.user.id;
   return `<div class="card item">
-    <div>${clubBadges(o.business?.clubs)}<span class="tag">${esc(o.category)}</span>${!o.active ? '<span class="tag">nieaktywna</span>' : ''}</div>
+    <div>${clubBadges(o.business?.clubs)}${tierBadge(o.business?.company?.tier)}<span class="tag">${esc(o.category)}</span>${!o.active ? '<span class="tag">nieaktywna</span>' : ''}</div>
     <h3>${esc(o.title)}</h3>
     ${o.description ? `<div class="small">${esc(o.description)}</div>` : ''}
+    ${o.price ? `<div class="price">${esc(o.price)}</div>` : ''}
     ${o.benefit ? `<div class="benefit">${esc(o.benefit)}</div>` : ''}
     ${fan && o.code ? `<div class="small">Kod: <span class="code">${esc(o.code)}</span></div>` : ''}
     ${mine ? '' : contactBlock(o.business)}
     <div class="actions">
+      ${!mine && safeUrl(o.buyUrl) ? `<a class="btn" href="${esc(o.buyUrl)}" target="_blank" rel="noopener noreferrer">${fan ? 'Kup u sponsora' : 'Zamów'}</a>` : ''}
       ${canPropose ? `<button data-propose-offer="${esc(o.id)}">Zaproponuj wymianę</button>` : ''}
       ${mine ? `<button class="secondary" data-toggle-offer="${esc(o.id)}" data-active="${o.active}">${o.active ? 'Wstrzymaj' : 'Aktywuj'}</button>
                <button class="danger" data-delete-offer="${esc(o.id)}">Usuń</button>` : ''}
@@ -310,12 +323,12 @@ async function viewFanOffers() {
   const u = state.user;
   const isFan = u.role === 'fan';
   $app.innerHTML = `
-    <h1>${isFan ? `Zniżki dla kibiców ${esc(clubName(u.clubs[0]))}` : 'Oferty firm dla kibiców'}</h1>
+    <h1>${isFan ? `Kup u sponsorów: ${esc(clubName(u.clubs[0]))}` : 'Produkty sponsorów dla kibiców'}</h1>
     <p class="muted">${isFan
-      ? 'Te firmy wspierają Twój klub. Korzystając z ich usług, wspierasz ich — a oni wspierają klub.'
-      : 'Tak kibice widzą oferty. Dodaj własną zniżkę w zakładce „Moje ogłoszenia”.'}</p>
+      ? 'Produkty i usługi od firm, które sponsorują Twój klub. Kupując u nich, wspierasz tych, którzy wspierają klub. <a href="#/firmy">Zobacz wszystkich sponsorów →</a>'
+      : 'Tak kibice widzą produkty. Dodaj własny w zakładce „Moje ogłoszenia”.'}</p>
     <div class="toolbar">
-      <input id="q" placeholder="Szukaj (np. pizza, opony, PIT)…">
+      <input id="q" placeholder="Szukaj (np. kawa, pizza, PIT)…">
       <select id="cat">${catOptions('', true)}</select>
       ${isFan ? '' : `<select id="club">${clubOptions()}</select>`}
     </div>
@@ -338,7 +351,8 @@ async function viewBusinesses() {
   const u = state.user;
   const isFan = u.role === 'fan';
   $app.innerHTML = `
-    <h1>${isFan ? 'Firmy wspierające Twój klub' : 'Katalog firm w sieci'}</h1>
+    <h1>${isFan ? `Sponsorzy: ${esc(clubName(u.clubs[0]))}` : 'Sponsorzy i partnerzy klubów'}</h1>
+    <p class="muted">Wiesz, kto sponsoruje Twój klub? Zobacz, czym się zajmują i co możesz u nich kupić.</p>
     <div class="toolbar">
       <input id="q" placeholder="Szukaj firmy…">
       <select id="cat">${catOptions('', true)}</select>
@@ -350,11 +364,11 @@ async function viewBusinesses() {
     const items = await api('GET', '/api/businesses?' + p);
     list.innerHTML = items.length
       ? items.map((b) => `<div class="card item">
-          <div>${clubBadges(b.clubs)}<span class="tag">${esc(b.company.industry)}</span></div>
+          <div>${clubBadges(b.clubs)}${tierBadge(b.company.tier)}<span class="tag">${esc(b.company.industry)}</span></div>
           <h3>${esc(b.company.name)}</h3>
           ${b.company.description ? `<div class="small">${esc(b.company.description)}</div>` : ''}
           ${contactBlock(b)}
-          <div class="small muted">Aktywne oferty: ${b.offers}</div>
+          ${b.unclaimed ? '' : `<div class="small muted">Aktywne oferty: ${b.offers}</div>`}
         </div>`).join('')
       : '<div class="empty card">Brak firm spełniających kryteria.</div>';
   };
@@ -385,8 +399,8 @@ function proposeModal({ offerId, needId, title, hint }) {
 
 async function viewMarket() {
   $app.innerHTML = `
-    <h1>Giełda usług B2B</h1>
-    <p class="muted">Usługi, które firmy z sieci oferują sobie nawzajem — barter lub preferencyjne warunki.</p>
+    <h1>Giełda sponsorów</h1>
+    <p class="muted">Produkty i usługi, które sponsorzy oferują sobie nawzajem, za barter lub na lepszych warunkach.</p>
     <div class="toolbar">
       <input id="q" placeholder="Szukaj usługi (np. ulotki, księgowość, transport)…">
       <select id="cat">${catOptions('', true)}</select>
@@ -467,15 +481,19 @@ async function viewNeeds() {
 function offerModal(audience, onDone) {
   const fans = audience === 'fans';
   modal.open(`
-    <h2 style="margin-top:0">${fans ? 'Nowa zniżka dla kibiców' : 'Nowa usługa na giełdzie B2B'}</h2>
+    <h2 style="margin-top:0">${fans ? 'Nowy produkt / zniżka dla kibiców' : 'Nowa oferta dla innych sponsorów'}</h2>
     <form id="of">
       <input type="hidden" name="audience" value="${audience}">
-      <label>Tytuł <input name="title" required placeholder="${fans ? 'Np. Pizza w dzień meczu' : 'Np. Druk ulotek A5'}"></label>
+      <label>Tytuł <input name="title" required placeholder="${fans ? 'Np. Kawa ziarnista 1 kg' : 'Np. Kawa do biura'}"></label>
       <label>Kategoria <select name="category">${catOptions(state.user.company?.industry)}</select></label>
       <label>Opis <textarea name="description"></textarea></label>
       <label>${fans ? 'Zniżka / korzyść dla kibica' : 'Warunki (barter, rabat…)'}
         <input name="benefit" ${fans ? 'required' : ''} placeholder="${fans ? 'Np. -20% po okazaniu karnetu' : 'Np. barter lub -30%'}"></label>
-      ${fans ? '<label>Kod rabatowy (opcjonalnie) <input name="code" placeholder="Np. KIBIC20"></label>' : ''}
+      <div class="row">
+        <label>Cena (opcjonalnie) <input name="price" placeholder="Np. 89 zł"></label>
+        ${fans ? '<label>Kod rabatowy (opcjonalnie) <input name="code" placeholder="Np. KIBIC20"></label>' : '<span></span>'}
+      </div>
+      <label>Link do zakupu (opcjonalnie) <input name="buyUrl" type="url" placeholder="https://twoj-sklep.pl/produkt"></label>
       <div class="error"></div>
       <button type="submit">Opublikuj</button>
     </form>`);
@@ -566,8 +584,8 @@ async function viewExchanges() {
 
 async function viewMine() {
   $app.innerHTML = `<div id="mine"><h1>Moje ogłoszenia</h1>
-    <h2>Usługi na giełdzie B2B <button class="secondary" id="add-b2b">+ Dodaj</button></h2><div id="b2b" class="grid"></div>
-    <h2>Zniżki dla kibiców <button class="secondary" id="add-fans">+ Dodaj</button></h2><div id="fans" class="grid"></div>
+    <h2>Oferty dla innych sponsorów <button class="secondary" id="add-b2b">+ Dodaj</button></h2><div id="b2b" class="grid"></div>
+    <h2>Produkty dla kibiców <button class="secondary" id="add-fans">+ Dodaj</button></h2><div id="fans" class="grid"></div>
     <h2>Moje potrzeby <button class="secondary" id="add-need">+ Dodaj</button></h2><div id="needs" class="grid"></div></div>`;
   const load = async () => {
     const [offers, needs] = await Promise.all([api('GET', '/api/offers?mine=1'), api('GET', '/api/needs?mine=1')]);

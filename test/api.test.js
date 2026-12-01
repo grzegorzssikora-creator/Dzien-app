@@ -31,7 +31,7 @@ function client() {
   };
 }
 
-const company = { name: 'Testowa Firma', industry: 'Druk i reklama', city: 'Chorzów' };
+const company = { name: 'Testowa Firma', tier: 'Partner biznesowy', industry: 'Druk i reklama', city: 'Chorzów' };
 
 test('rejestracja i logowanie przedsiębiorcy', async () => {
   const c = client();
@@ -65,7 +65,7 @@ test('kibic widzi tylko oferty dla kibiców swojego klubu', async () => {
   }
   const needs = await c('GET', '/api/needs');
   assert.equal(needs.status, 403);
-  const add = await c('POST', '/api/offers', { audience: 'fans', title: 'X', category: 'Inne' });
+  const add = await c('POST', '/api/offers', { audience: 'fans', title: 'Xyz', category: 'Inne', benefit: '-5%' });
   assert.equal(add.status, 403);
 });
 
@@ -108,16 +108,16 @@ test('pełny przepływ wymiany: potrzeba -> propozycja -> akceptacja -> realizac
 
   // osoba trzecia nie widzi cudzej wymiany
   const other = client();
-  await other('POST', '/api/login', { email: 'studio@demo.pl', password: 'demo1234' });
+  await other('POST', '/api/login', { email: 'kancelaria@demo.pl', password: 'demo1234' });
   const peek = await other('PATCH', `/api/exchanges/${x.body.id}`, { status: 'done' });
   assert.equal(peek.status, 404);
 });
 
 test('nie można edytować cudzej oferty', async () => {
   const a = client();
-  await a('POST', '/api/login', { email: 'studio@demo.pl', password: 'demo1234' });
+  await a('POST', '/api/login', { email: 'palarnia@demo.pl', password: 'demo1234' });
   const b = client();
-  await b('POST', '/api/login', { email: 'transport@demo.pl', password: 'demo1234' });
+  await b('POST', '/api/login', { email: 'kancelaria@demo.pl', password: 'demo1234' });
   const o = await a('POST', '/api/offers', { audience: 'fans', title: 'Rabat', category: 'Inne', benefit: '-10%' });
   assert.equal(o.status, 201);
   const del = await b('DELETE', `/api/offers/${o.body.id}`);
@@ -128,4 +128,28 @@ test('statystyki są publiczne', async () => {
   const r = await client()('GET', '/api/stats');
   assert.equal(r.status, 200);
   assert.equal(r.body.clubs.length, 2);
+});
+
+test('kibic Wisły widzi prawdziwych sponsorów klubu (bez kontaktu) i produkty z ceną', async () => {
+  const c = client();
+  await c('POST', '/api/login', { email: 'kibic.wisla@demo.pl', password: 'demo1234' });
+  const list = await c('GET', '/api/businesses?club=wisla');
+  const kpk = list.body.find((b) => b.company.name === 'Krakowska Palarnia Kawy');
+  assert.ok(kpk, 'palarnia jest na liście sponsorów');
+  assert.equal(kpk.unclaimed, true);
+  assert.equal(kpk.email, null);
+  assert.equal(list.body[0].company.tier, 'Sponsor strategiczny');
+  const offers = await c('GET', '/api/offers?q=kawa');
+  assert.ok(offers.body.some((o) => o.price === '89 zł'));
+});
+
+test('niezweryfikowany profil sponsora nie pozwala się zalogować, a link zakupu musi być http(s)', async () => {
+  const r = await client()('POST', '/api/login', { email: null, password: '' });
+  assert.equal(r.status, 401);
+  const c = client();
+  await c('POST', '/api/login', { email: 'palarnia@demo.pl', password: 'demo1234' });
+  const bad = await c('POST', '/api/offers', { audience: 'fans', title: 'Kawa', category: 'Inne', benefit: 'x', buyUrl: 'javascript:alert(1)' });
+  assert.equal(bad.status, 400);
+  const ok = await c('POST', '/api/offers', { audience: 'fans', title: 'Kawa', category: 'Inne', benefit: 'x', buyUrl: 'https://example.com/kawa' });
+  assert.equal(ok.status, 201);
 });
