@@ -310,6 +310,7 @@ let lastDraft;
 let listPageScroll = 0;
 let listPanelScroll = 0;
 let currentView = 'overview';
+let beforeReport = 'overview';
 let contactDirty = false;
 let writesInFlight = 0;
 const pageVersion = document.querySelector('meta[name=module-version]')?.content;
@@ -1009,16 +1010,32 @@ function renderReport() {
     }).join('')+'</tbody></table>' : '<p class="muted">Brak wpisów w wybranym zakresie.</p>';
 }
 function view(name) {
+  if (name === 'report' && currentView !== 'report') beforeReport = currentView;
   currentView = name;
+  document.documentElement.classList.toggle('report-only', name === 'report');
+  window.parent.DzienPremium?.reportMode(name === 'report');
   document.querySelectorAll('button[data-view]').forEach(button => {
     const active = name === button.dataset.view;
     button.setAttribute('aria-pressed',active);
     byId(button.dataset.view+'-view').hidden = !active;
   });
-  if (name === 'report') renderReport();
+  if (name === 'report') { renderReport(); window.scrollTo(0, 0); }
   if (name === 'tasks') renderTasks();
   if (name === 'key') renderKeyAccounts();
 }
+window.premiumCloseReport = () => switchView(beforeReport);
+
+function returnToContact(id) {
+  if (!directory.has(id) || directory.get(id).archived) return;
+  if (currentView !== 'client') cardOrigin = currentView;
+  view('client');
+  openClient(id);
+  requestAnimationFrame(() => {
+    byId('client-name').scrollIntoView({block:'start'});
+    window.parent.DzienPremium?.contactSaved();
+  });
+}
+
 function switchView(name) {
   if (selected !== null) {
     if (history.state?.premiumClient) history.replaceState(null,'');
@@ -1231,6 +1248,7 @@ byId('edit-contact-form').onsubmit = async event => {
       current.map(entry => entry.id === id ? {...entry,...fields} : entry));
     if (saved) {
       byId('edit-contact-dialog').close();
+      returnToContact(entries.find(item => item.id === id)?.client);
       renderEntries();
       message('Zapisano zmiany kontaktu.');
     } else {
@@ -1268,8 +1286,7 @@ byId('contact-form').onsubmit = async event => {
     if (saved) {
       lastDraft = undefined;
       if (selected === owner) {
-        resetContactForm();
-        switchView('overview');
+        returnToContact(owner);
       }
       renderEntries();
       const recipient = directory.get(entry.client).name;

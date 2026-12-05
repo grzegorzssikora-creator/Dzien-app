@@ -110,7 +110,11 @@ async function handle(command) {
   if (command.type === 'import') return importProject(command.bytes);
   await requireData();
   if (command.type === 'document') {
-    return runtime.FS.readFile('/premium/' + catalogFile, {encoding: 'utf8'});
+    const saved = runtime.FS.readFile('/premium/' + catalogFile, {encoding: 'utf8'});
+    const catalog = saved.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!catalog) throw new Error('Zapisana kartoteka jest niedostępna.');
+    moduleText ||= fflate.strFromU8(await asset('module.html'));
+    return moduleText.replace('__CLIENTS__', () => catalog[1]);
   }
   if (command.type === 'request') {
     const run = runtime.globals.get('local_request');

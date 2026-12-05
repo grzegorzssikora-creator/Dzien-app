@@ -90,6 +90,10 @@
       main{background:#f4f3fa}
       button[aria-pressed=true],button.primary{background:#54478f!important;color:#fff!important}
       a{color:#4b3b85}
+      .report-only header,.report-only footer{display:none!important}
+      .report-only main{padding-block:0;max-width:none}
+      .report-only #report-view{margin:0;border-radius:0}
+      #client-name{scroll-margin-block-start:12px}
     `;
     const search = JSON.stringify(frameSearch);
     const prelude = '<style>' + palette + '</style><script>(' + frameScript.toString() + ')();</script>';
@@ -176,6 +180,13 @@
 
   window.DzienPremium = {
     mount, fetch: internalFetch, download, request,
+    openClient(id) {
+      frameSearch = '?klient=' + encodeURIComponent(id);
+      if (frame?.isConnected) showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });
+    },
+    closeReport() {
+      if (frame?.isConnected) frame.contentWindow.premiumCloseReport?.();
+    },
     navigate(path) {
       if (path) frameSearch = new URL(path, location.origin).search;
       showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });

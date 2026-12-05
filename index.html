@@ -353,7 +353,14 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .priority-actions button:last-child{background:#fae3b2;color:#38290e}
 .premium-mark{display:inline-grid;place-items:center;width:27px;height:27px;flex-shrink:0;border-radius:8px;background:#d8c8ff;color:#352b64;font-size:12px;font-weight:900}
 .dock .premium-mark{display:grid;margin:auto auto 3px}
-.premium-panel{width:100%;height:68dvh;min-height:340px;border:0;border-radius:16px;background:var(--card)}
+.premium-panel{display:block;width:100%;height:68dvh;min-height:340px;border:0;border-radius:16px;background:var(--card)}
+#premiumHost{scroll-margin-block-start:calc(68px + env(safe-area-inset-top))}
+.report-bar{position:sticky;top:0;z-index:31;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+.report-bar .wrap{display:flex;align-items:center;min-height:44px;gap:12px;justify-content:space-between}
+.report-focus .top,.report-focus .dock,.report-focus .subtabs,.report-focus .premium-heading{display:none}
+body.report-focus{padding-bottom:env(safe-area-inset-bottom)}
+body.premium-report-focus #view{max-width:none;padding:0}
+.premium-report-focus .premium-panel{height:calc(100dvh - 57px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;border-radius:0}
 #view>.hello:first-child{padding-top:6px}
 @media(min-width:700px){.priority-actions{grid-template-columns:2fr 1fr 1fr}.priority-actions button:first-child{grid-column:auto}}
 </style>
@@ -372,6 +379,10 @@ details.more .inp{box-shadow:none;background:var(--soft)}
   </div>
 </header>
 
+<div id="reportBar" class="report-bar hidden noprint"><div class="wrap">
+  <strong id="reportTitle">Raport</strong>
+  <button type="button" class="btn btn-soft" id="reportBack" data-act="reportback">← Wróć</button>
+</div></div>
 <main class="wrap view" id="view"></main>
 
 <nav class="dock" aria-label="Nawigacja">
@@ -394,7 +405,8 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 const STORAGE_KEY = 'organizacja_dnia_crm_v1';
 const S = { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], activeShoppingListId: null, plans: [], routeStart: null, contacts: [] };
 const UI = { tab: 'today', clientFilter: 'ALL', clientQuery: '', clientSub: 'list', remFilter: 'pending', rep: null, calY: new Date().getFullYear(), calM: new Date().getMonth(), calSel: null };
-let F = {}; // stan otwartego formularza
+let F = {};
+let premiumReportOpen = false; // stan otwartego formularza
 
 const STATUS = {
   'Zainteresowany':        { e: '🙂', l: 'Zainteresowany', d: 'Rokuje, warto wrócić', c: 'var(--sky)', follow: 3, goal: 'Dopytać o decyzję' },
@@ -1085,11 +1097,49 @@ function viewShopping() {
 
 /* ================= RENDER ================= */
 function viewPremium() {
-  return `<div class="sec"><span class="h">Kontakty Premium Plus</span><button data-tab-go="today">Wróć do „Dziś”</button></div>
+  return `<div class="sec premium-heading"><span class="h">Kontakty Premium Plus</span><button data-tab-go="today">Wróć do „Dziś”</button></div>
     <div id="premiumHost" aria-live="polite">Ładuję Kontakty Premium Plus…</div>`;
 }
+function refreshReportLayout() {
+  const premium = UI.tab === 'premium' && premiumReportOpen;
+  const report = premium || (UI.tab === 'clients' && UI.clientSub === 'report');
+  document.body.classList.toggle('report-focus', report);
+  document.body.classList.toggle('premium-report-focus', premium);
+  $('reportBar').classList.toggle('hidden', !report);
+  $('reportTitle').textContent = premium ? 'Raport Premium Plus' : 'Raport wizyt';
+  $('reportBack').textContent = premium ? '← Wróć do Premium Plus' : '← Wróć do klientów';
+}
+function closeReport() {
+  if (UI.tab === 'premium' && premiumReportOpen) {
+    window.DzienPremium.closeReport();
+    return true;
+  }
+  if (UI.tab === 'clients' && UI.clientSub === 'report') {
+    UI.clientSub = 'list';
+    render();
+    window.scrollTo(0, 0);
+    return true;
+  }
+  return false;
+}
+window.DzienPremium.reportMode = active => {
+  if (UI.tab !== 'premium') return;
+  const changed = premiumReportOpen !== active;
+  premiumReportOpen = active;
+  refreshReportLayout();
+  if (changed) {
+    window.scrollTo(0, 0);
+    if (active) $('reportBack').focus({preventScroll:true});
+  }
+};
+window.DzienPremium.contactSaved = () => {
+  if (UI.tab !== 'premium') return;
+  $('premiumHost').scrollIntoView({block:'start'});
+};
+
 function render() {
   ensureLists();
+  refreshReportLayout();
   const v = $('view');
   if (UI.tab !== 'premium' || !$('premiumHost')) {
     v.innerHTML = UI.tab === 'premium' ? viewPremium() : UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
@@ -1105,6 +1155,7 @@ function render() {
 const NAV = [];
 function go(tab, noPush) {
   if (!noPush && UI.tab !== tab) { NAV.push(UI.tab); if (NAV.length > 20) NAV.shift(); }
+  if (tab !== 'premium') premiumReportOpen = false;
   UI.tab = tab; render(); window.scrollTo({ top: 0 });
 }
 function canGoBack() { return $('sheet').classList.contains('on') || NAV.length > 0 || UI.tab !== 'today' || (UI.tab === 'clients' && UI.clientSub === 'report'); }
@@ -1113,7 +1164,7 @@ function updateBackBtn() { const b = $('backBtn'); if (b) b.classList.toggle('hi
 function appBack() {
   if ($('gate')) return false;
   if ($('sheet').classList.contains('on')) { ACT.close(); return true; }
-  if (UI.tab === 'clients' && UI.clientSub === 'report') { UI.clientSub = 'list'; render(); return true; }
+  if (closeReport()) return true;
   if (NAV.length) { go(NAV.pop(), true); return true; }
   if (UI.tab !== 'today') { go('today', true); return true; }
   return false;
@@ -1331,7 +1382,7 @@ window.DzienPremium.visit = async clientId => {
     if (!response.ok) throw new Error('Nie udało się odczytać danych sklepu.');
     const {client} = await response.json();
     go('today');
-    sheetVisit({prefill: {
+    sheetVisit({premiumClientId: clientId, prefill: {
       name: client.name, phone: client.phone, street: client.street, postal: client.postcode,
       city: client.city,
     }});
@@ -1340,9 +1391,9 @@ window.DzienPremium.visit = async clientId => {
 };
 
 function sheetVisit(opts = {}) {
-  F = { kind: 'visit', clientId: opts.clientId || null, status: opts.status || 'Zainteresowany', dt: '', allowNone: true, manual: false, prio: 'normal', date: ymd(new Date()), plan: opts.plan || null, goalAuto: true };
+  F = { kind: 'visit', clientId: opts.clientId || null, status: opts.status || 'Zainteresowany', dt: '', allowNone: true, manual: false, prio: 'normal', date: ymd(new Date()), plan: opts.plan || null, premiumClientId: opts.premiumClientId || null, goalAuto: true };
   const ev = opts.editVisit ? S.visits.find(x => x.id === opts.editVisit) : null;
-  if (ev) Object.assign(F, { editId: ev.id, clientId: ev.clientId, status: ev.status || 'Zainteresowany', dt: ev.reminderDateTime || '', manual: true, prio: ev.reminderPriority || 'normal', goalAuto: false, date: ev.date });
+  if (ev) Object.assign(F, { editId: ev.id, clientId: ev.clientId, premiumClientId: ev.premiumClientId || null, status: ev.status || 'Zainteresowany', dt: ev.reminderDateTime || '', manual: true, prio: ev.reminderPriority || 'normal', goalAuto: false, date: ev.date });
   const recent = recentClients();
   openSheet(`${head(ev ? 'Edytuj wizytę' : 'Nowa wizyta')}
   <form class="sh-body" data-form="visit" autocomplete="off">
@@ -1461,6 +1512,16 @@ function applyPrefill(p) {
   if (p.dt) { F.dt = p.dt; F.manual = true; $('fHint').textContent = ''; refreshWhen(); }
   if (p.notes) $('fNotes').value = p.notes;
 }
+function finishVisitSave() {
+  const premiumClientId = F.premiumClientId;
+  save();
+  closeSheet();
+  if (premiumClientId) {
+    go('premium', true);
+    window.DzienPremium.openClient(premiumClientId);
+  } else render();
+}
+
 async function saveVisit() {
   if (F.savingRoute) return;
   const v = id => ($(id)?.value || '').trim();
@@ -1507,13 +1568,13 @@ async function saveVisit() {
       const dtChanged = (ov.reminderDateTime || '') !== (F.dt || '');
       Object.assign(ov, { clientId: c.id, clientName: c.name, contact: c.contact || '', phone: c.phone || '', address: [c.street, c.postal, c.city].filter(Boolean).join(', '), coords: c.coords || '', date, status: F.status, notes: v('fNotes'), reminderDateTime: F.dt || '', reminderPriority: F.prio, reminderNote: F.dt ? v('fGoal') : '', reminderCompleted: dtChanged ? false : !!ov.reminderCompleted, updatedAt: new Date().toISOString() });
       rememberContact(contact || c.name, phone, c.name);
-      save(); closeSheet(); render();
+      finishVisitSave();
       toast(`Zapisano zmiany: ${c.name}${ov.reminderDateTime ? `, telefon ${when(ov.reminderDateTime)}` : ''}`);
       return;
     }
   }
   const visit = {
-    id: uid('vis'), clientId: c.id, clientName: c.name, contact: c.contact || '', phone: c.phone || '',
+    id: uid('vis'), clientId: c.id, ...(F.premiumClientId ? {premiumClientId: F.premiumClientId} : {}), clientName: c.name, contact: c.contact || '', phone: c.phone || '',
     address: [c.street, c.postal, c.city].filter(Boolean).join(', '), coords: c.coords || '', date, status: F.status,
     notes: v('fNotes'), reminderDateTime: F.dt || '', reminderPriority: F.prio, reminderNote: F.dt ? v('fGoal') : '',
     reminderCompleted: false, createdAt: new Date().toISOString()
@@ -1523,7 +1584,7 @@ async function saveVisit() {
   if (F.plan) { const p = S.plans.find(x => x.id === F.plan); if (p) { p.done = true; p.visitId = visit.id; } }
   else { const p = S.plans.find(x => x.clientId === c.id && x.date === date && !x.done); if (p) { p.done = true; p.visitId = visit.id; } }
   const wantGoogle = !!$('fGoogle')?.checked;
-  save(); closeSheet(); render();
+  finishVisitSave();
   const msg = `Zapisano: ${c.name}${visit.reminderDateTime ? `, telefon ${when(visit.reminderDateTime)}` : ''}`;
   const url = visit.reminderDateTime ? gcalLink(`📞 Telefon: ${c.name}`, visit.reminderDateTime, [visit.reminderNote && `Cel: ${visit.reminderNote}`, c.phone && `Telefon: ${c.phone}`, visit.notes && `Notatka z wizyty: ${visit.notes}`].filter(Boolean).join('\n'), visit.address) : '';
   if (url && wantGoogle) openGoogle(url, msg); else toast(msg, url ? { text: '📆 Do Kalendarza Google', href: url } : null);
@@ -2536,6 +2597,7 @@ const Native = (() => {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
+  reportback: closeReport,
   topcallbacks: () => { UI.clientFilter = 'CALL'; UI.clientSub = 'list'; UI.clientQuery = ''; go('clients'); },
   visitreport: () => { UI.clientSub = 'report'; repPreset('month'); UI.rep.type = 'ONLY_VISITS'; go('clients'); },
   repxlsx: () => downloadVisitWorkbook(),
@@ -2933,7 +2995,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
