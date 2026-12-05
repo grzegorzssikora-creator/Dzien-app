@@ -225,7 +225,9 @@
     }
   }
 
-  window.DzienPremium = {
+  const app = window.DzienPremium ||= {};
+  const hadSwipeHandler = Boolean(app.bindSwipeBack);
+  Object.assign(app, {
     mount, fetch: internalFetch, download, request, syncTheme, bindSwipeBack,
     back() {
       return !!(frame?.isConnected && frame.contentWindow.premiumInnerBack?.());
@@ -243,5 +245,7 @@
       if (path) frameSearch = new URL(path, location.origin).search;
       showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });
     },
-  };
+  });
+  if (!hadSwipeHandler && app.swipeBack) bindSwipeBack(document, app.swipeBack);
+  mount(document.getElementById('premiumHost'));
 })();
