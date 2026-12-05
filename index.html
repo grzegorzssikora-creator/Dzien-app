@@ -20,10 +20,10 @@ PICTURE: duży kafelek „Teraz” z najbliższą sprawą i kafelki-liczniki, tr
 COLOUR and TYPE: papierowe tło, czarny tusz, karteczki: pomidor, limonka, niebo, lila, słońce. Archivo 900 + Manrope.
 LAYOUT: jedna kolumna na telefonie, siatka kafelków 2 kolumny, dok na dole z dużym plusem pośrodku.
 */
-:root{--bg:#f3efe6;--card:#fffdf8;--ink:#17150f;--mute:#6f6a5e;--line:#e3dccd;--soft:#ebe5d7;
---tomato:#ff5a36;--lime:#c6f36b;--sky:#9ccdff;--lilac:#cdbbff;--sun:#ffd447;--mint:#8ee6c0;--on:#17150f;
+:root{--bg:#f4f3fa;--card:#fff;--ink:#25273a;--mute:#554f65;--line:#ddd9ee;--soft:#ece8f8;
+--tomato:#f39a70;--lime:#dfdaf5;--sky:#c6d9fc;--lilac:#d3c3f5;--sun:#f6d79d;--mint:#ddd5f7;--on:#17150f;
 --r:26px;--shadow:0 1px 0 rgba(23,21,15,.06),0 10px 24px -14px rgba(23,21,15,.35);color-scheme:light}
-html.dark{--bg:#11100e;--card:#1c1b18;--ink:#f4f1ea;--mute:#a39e91;--line:#2f2d28;--soft:#28261f;--shadow:0 10px 30px -16px rgba(0,0,0,.8);color-scheme:dark}
+html.dark{--bg:#181a28;--card:#242639;--ink:#f8f5ff;--mute:#c2b9d1;--line:#3a3b51;--soft:#31324a;--shadow:0 10px 30px -16px rgba(0,0,0,.8);color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
@@ -346,6 +346,16 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .view>*{animation:pop .3s ease both}
 .view>*:nth-child(2){animation-delay:.03s}.view>*:nth-child(3){animation-delay:.06s}.view>*:nth-child(4){animation-delay:.09s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.priority-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.priority-actions button{display:flex;gap:8px;align-items:center;text-align:left;min-height:54px;padding:10px 12px;border-radius:16px;background:#e2d9f9;color:#30244e;font-weight:800}
+.priority-actions button:first-child{grid-column:span 2;background:#493b7d;color:#fff7ff}
+.priority-actions button:last-child{background:#fae3b2;color:#38290e}
+.premium-mark{display:inline-grid;place-items:center;width:27px;height:27px;flex-shrink:0;border-radius:8px;background:#d8c8ff;color:#352b64;font-size:12px;font-weight:900}
+.dock .premium-mark{display:grid;margin:auto auto 3px}
+.premium-panel{width:100%;height:68dvh;min-height:340px;border:0;border-radius:16px;background:var(--card)}
+#view>.hello:first-child{padding-top:6px}
+@media(min-width:700px){.priority-actions{grid-template-columns:2fr 1fr 1fr}.priority-actions button:first-child{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -368,6 +378,7 @@ details.more .inp{box-shadow:none;background:var(--soft)}
   <button data-tab="today" class="on"><span>☀️</span>Dziś</button>
   <button data-tab="clients"><span>🏪</span>Klienci</button>
   <button class="plus" data-act="add" aria-label="Dodaj">+</button>
+  <button data-tab="premium"><span class="premium-mark" aria-hidden="true">P+</span>Premium Plus</button>
   <button data-tab="calendar"><span>🗓️</span>Kalendarz<i class="badge hidden" id="calBadge"></i></button>
 </nav>
 
@@ -375,6 +386,8 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 <section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
 <div class="toast" id="toast"></div>
 
+<script defer src="vendor/xlsx-0.20.3.min.js"></script>
+<script src="premium/host.js"></script>
 <script>
 {
 /* ================= DANE ================= */
@@ -703,11 +716,12 @@ function routeLinks(date) {
 /* ================= WIDOK: DZIŚ ================= */
 function viewToday() {
   const now = new Date();
-  const all = items().filter(listable);
+  const all = items().filter(item => item.src !== 'shop' && listable(item));
   const pending = all.filter(i => !i.done);
   const overdue = pending.filter(i => new Date(i.dt) < now);
   const todayAll = all.filter(i => dayDiff(new Date(i.dt)) === 0);
   const callsToday = pending.filter(i => dayDiff(new Date(i.dt)) === 0).length;
+  const callbacks = S.visits.filter(v => v.reminderDateTime && !v.reminderCompleted).length;
   const next = overdue[0] || pending.find(i => new Date(i.dt) >= now);
   const offers = S.clients.filter(c => lastVisit(c.id)?.status === 'Oferta wysłana');
   const ym = ymd(now).slice(0, 7);
@@ -784,16 +798,20 @@ function viewToday() {
   const recentV = [...S.visits].sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))).slice(0, 8);
 
   return `
+    <div class="priority-actions" aria-label="Najważniejsze funkcje">
+      <button data-tab-go="premium"><span class="premium-mark" aria-hidden="true">P+</span> Kontakty Premium Plus</button>
+      <button data-act="visit">＋ Nowa wizyta</button>
+      <button data-act="topcallbacks">📞 Oddzwonienia · ${callbacks}</button>
+    </div>
     <div class="hello"><small>${DOW_LONG[now.getDay()]}, ${now.getDate()} ${MONTHS_GEN[now.getMonth()]}</small>
       <div class="h">${hello}!<br>${todayCount ? `Masz ${todayCount} ${plural(todayCount, 'sprawę', 'sprawy', 'spraw')} na dziś.` : overdue.length ? 'Nadrób zaległości.' : 'Dzień jest Twój.'}</div></div>
-    <button class="voice" data-act="voice"><span class="mic">🎙️</span><span><b>Powiedz, co zrobić</b><small>„Zaplanuj trasę do Lewiatana i Żabki” · „Kup mleko i chleb na Biedronkę” · „Przypomnij zadzwonić do Marka jutro o 9”</small></span></button>
+    <button class="voice" data-act="voice"><span class="mic">🎙️</span><span><b>Powiedz, co zrobić</b><small>„Zaplanuj trasę do Lewiatana i Żabki” · „Przypomnij zadzwonić do Marka jutro o 9”</small></span></button>
     <div class="bento">
       ${heroHtml}
       <button class="tile t-tomato" data-tab-go="calendar"><span class="ico">📞</span><span class="num">${callsToday}</span><span class="lbl">do zrobienia dziś</span></button>
       <button class="tile t-sun" data-tab-go="calendar"><span class="ico">⏰</span><span class="num">${overdue.length}</span><span class="lbl">zaległe</span></button>
       <button class="tile t-lilac" data-act="filter-offers"><span class="ico">📄</span><span class="num">${offers.length}</span><span class="lbl">ofert czeka na decyzję</span></button>
       <button class="tile t-sky" data-tab-go="clients"><span class="ico">🏆</span><span class="num">${orders}<small style="font-size:20px;opacity:.6">/${monthVisits.length}</small></span><span class="lbl">zamówień / wizyt w ${MONTHS_LOC[now.getMonth()]}</span></button>
-      <a class="tile t-mint wide2" href="https://368e4b6ce0e88191a8a80e8a9a94cfad--3000--preview.chatgpt.site/" style="text-decoration:none;color:inherit"><span class="ico">📞</span><span class="lbl">Kontakty Premium Plus</span><small>Dzwonienie, historia i edycja trasówki</small></a>
     </div>
 
     <div class="sec"><span class="h">Trasa na dziś</span><button data-act="plan">+ Zaplanuj</button></div>
@@ -802,11 +820,12 @@ function viewToday() {
     <div class="sec"><span class="h">Plan dnia</span><button data-act="remember">+ Przypomnij</button></div>
     <div class="card">${timeline || `<div class="empty"><b>☕</b>Na dziś nie ma telefonów ani przypomnień.</div>`}</div>
 
-    ${recentV.length ? `<div class="sec"><span class="h">Ostatnie wizyty</span><button data-tab-go="clients">Wszyscy →</button></div>
+    ${recentV.length ? `<div class="sec"><span class="h">Ostatnie wizyty</span><button data-act="visitreport">Raport wizyt →</button></div>
     <div class="hscroll">${recentV.map(v => {
       const st = STATUS[v.status] || STATUS['Zainteresowany'];
       return `<button class="vcard" data-act="client" data-id="${esc(v.clientId)}"><div class="who"><span class="av" style="background:${st.c}">${esc(initials(v.clientName))}</span><div style="min-width:0"><b>${esc(v.clientName)}</b><small>${st.e} ${esc(st.l)} · ${esc(dateLabel(v.date))}</small></div></div>${v.notes ? `<p>${esc(v.notes)}</p>` : ''}</button>`;
     }).join('')}</div>` : ''}
+    <div class="sec"><span class="h">Zakupy</span><button data-tab-go="shopping">Otwórz listę →</button></div>
   `;
 }
 function plural(n, one, few, many) { if (n === 1) return one; const l = n % 10, t = n % 100; return l >= 2 && l <= 4 && (t < 12 || t > 14) ? few : many; }
@@ -823,9 +842,10 @@ function viewClients() {
   let list = S.clients.map(c => ({ c, lv: lastVisit(c.id) }));
   if (q) list = list.filter(({ c }) => norm([c.name, c.city, c.contact, c.phone, c.industry, c.street, c.nip, notesBy[c.id]].join(' ')).includes(q));
   if (f === 'CALL') list = list.filter(({ c }) => pendingByClient.has(c.id));
+  else if (f === 'PROSPECT') list = list.filter(({ c }) => c.routeKind === 'prospect');
   else if (f !== 'ALL') list = list.filter(({ lv }) => lv?.status === f);
   list.sort((a, b) => String(b.lv?.date || b.c.updatedAt || '').localeCompare(String(a.lv?.date || a.c.updatedAt || '')));
-  const chips = [['ALL', 'Wszyscy'], ['CALL', '📞 Do telefonu'], ...Object.entries(STATUS).map(([k, v]) => [k, `${v.e} ${v.l}`])];
+  const chips = [['ALL', 'Wszyscy'], ['CALL', '📞 Do oddzwonienia'], ['PROSPECT', 'Potencjalni klienci'], ...Object.entries(STATUS).map(([k, v]) => [k, `${v.e} ${v.l}`])];
   return `
     <div class="hello"><small>W bazie: ${S.clients.length} · wizyt: ${S.visits.length}</small><div class="h">Klienci</div></div>
     ${sub}
@@ -862,6 +882,61 @@ function reportRows() {
     return true;
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
+function workbookRows() {
+  const report = [
+    ['Typ', 'Data', 'Klient', 'Telefon', 'Adres', 'Status', 'Notatka'],
+    ...reportRows().map(r => [r.type, r.date, r.name, r.phone, r.address, r.status, r.notes]),
+  ];
+  const prospects = [['ID klienta', 'Klient', 'Adres', 'Telefon', 'NIP', 'Ostatnia wizyta', 'Oddzwonić']];
+  for (const client of S.clients.filter(c => c.routeKind === 'prospect')) {
+    const visit = lastVisit(client.id);
+    const callback = S.visits.filter(v => v.clientId === client.id && v.reminderDateTime && !v.reminderCompleted)
+      .map(v => v.reminderDateTime).sort()[0];
+    prospects.push([client.id, client.name, clientAddr(client), client.phone || '', client.nip || '',
+      visit?.date || '', callback || '']);
+  }
+  const callbacks = [['Klient', 'Telefon', 'Oddzwonić', 'Cel'],
+    ...S.visits.filter(v => v.reminderDateTime && !v.reminderCompleted)
+      .sort((a, b) => a.reminderDateTime.localeCompare(b.reminderDateTime))
+      .map(v => [v.clientName, v.phone || '', v.reminderDateTime, v.reminderNote || ''])];
+  return {report, prospects, callbacks};
+}
+
+async function downloadVisitWorkbook(file) {
+  const excel = window.XLSX;
+  if (!excel) { toast('Eksport Excel jeszcze się ładuje.'); return; }
+  try {
+    const rows = workbookRows();
+    if (file && rows.prospects.length === 1) { toast('Brak potencjalnych klientów do dopisania.'); return; }
+    const book = file ? excel.read(await file.arrayBuffer(), {cellStyles: true}) : excel.utils.book_new();
+    const add = (name, data) => {
+      const sheet = excel.utils.aoa_to_sheet(data);
+      sheet['!cols'] = data[0].map((_, i) => ({wch: i === 0 ? 21 : 25}));
+      sheet['!autofilter'] = {ref: sheet['!ref']};
+      excel.utils.book_append_sheet(book, sheet, name, true);
+    };
+    if (!file) add('Raport wizyt', rows.report);
+    add('Potencjalni klienci', rows.prospects);
+    if (!file) add('Oddzwonienia', rows.callbacks);
+    const filename = file ? file.name.replace(/\.xlsx$/i, '') + '-z-kandydatami.xlsx' : 'Dzien-raport-' + ymd(new Date()) + '.xlsx';
+    const bytes = excel.write(book, {type: 'array', bookType: 'xlsx', cellStyles: true});
+    const result = new File([bytes], filename, {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    if (navigator.canShare?.({files: [result]})) {
+      try { await navigator.share({files: [result], title: filename}); }
+      catch (error) { if (error.name === 'AbortError') return; else throw error; }
+    } else {
+      const url = URL.createObjectURL(result);
+      const link = document.createElement('a');
+      link.href = url; link.download = filename;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    toast('Przygotowano plik Excel.');
+  } catch {
+    toast('Nie udało się przygotować pliku. Sprawdź, czy trasówka jest plikiem XLSX.');
+  }
+}
+
 function viewReport() {
   if (!UI.rep) repPreset('month');
   const r = UI.rep;
@@ -887,7 +962,10 @@ function viewReport() {
       <div class="tile t-sun"><span class="num">${conv}%</span><span class="lbl">skuteczność wizyt</span></div>
     </div>
     <div class="acts noprint" style="margin-top:12px">
-      <button class="btn btn-ink" data-act="repcopy">📋 Kopiuj raport (e-mail / SMS)</button>
+      <button class="btn btn-ink" data-act="repxlsx">Pobierz raport Excel</button>
+      <button class="btn btn-soft" data-act="routeappend">Dodaj arkusz do trasówki Excel</button>
+      <input id="routeWorkbook" type="file" accept=".xlsx" hidden>
+      <button class="btn btn-soft" data-act="repcopy">📋 Kopiuj raport (e-mail / SMS)</button>
       <button class="btn btn-soft" data-act="repcsv">📊 Kopiuj CSV (Excel)</button>
       <button class="btn btn-soft" data-act="repprint">🖨️ Drukuj / PDF</button>
     </div>
@@ -1006,10 +1084,17 @@ function viewShopping() {
 }
 
 /* ================= RENDER ================= */
+function viewPremium() {
+  return `<div class="sec"><span class="h">Kontakty Premium Plus</span><button data-tab-go="today">Wróć do „Dziś”</button></div>
+    <div id="premiumHost" aria-live="polite">Ładuję Kontakty Premium Plus…</div>`;
+}
 function render() {
   ensureLists();
   const v = $('view');
-  v.innerHTML = UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
+  if (UI.tab !== 'premium' || !$('premiumHost')) {
+    v.innerHTML = UI.tab === 'premium' ? viewPremium() : UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
+  }
+  if (UI.tab === 'premium') window.DzienPremium.mount($('premiumHost'));
   document.querySelectorAll('.dock [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.tab));
   updateBackBtn();
   const lateN = items().filter(listable).filter(i => !i.done && new Date(i.dt) < new Date()).length;
@@ -1089,6 +1174,8 @@ function refreshWhen() {
   if (box) box.classList.toggle('hidden', !F.dt);
   if (lbl) lbl.textContent = F.dt ? when(F.dt) : 'bez terminu';
   if (raw) raw.value = F.dt || '';
+  const callback = $('fCallback');
+  if (callback) callback.checked = Boolean(F.dt);
 }
 
 /* ----- KONTAKTY Z TELEFONU (Contact Picker, Chrome na Androidzie) ----- */
@@ -1238,6 +1325,20 @@ async function importContactsPicker() {
 }
 
 /* ----- WIZYTA ----- */
+window.DzienPremium.visit = async clientId => {
+  try {
+    const response = await window.DzienPremium.fetch('/api/catalog?klient=' + encodeURIComponent(clientId));
+    if (!response.ok) throw new Error('Nie udało się odczytać danych sklepu.');
+    const {client} = await response.json();
+    go('today');
+    sheetVisit({prefill: {
+      name: client.name, phone: client.phone, street: client.street, postal: client.postcode,
+      city: client.city,
+    }});
+    $('fNip').value = client.nip || '';
+  } catch (error) { toast(error.message); }
+};
+
 function sheetVisit(opts = {}) {
   F = { kind: 'visit', clientId: opts.clientId || null, status: opts.status || 'Zainteresowany', dt: '', allowNone: true, manual: false, prio: 'normal', date: ymd(new Date()), plan: opts.plan || null, goalAuto: true };
   const ev = opts.editVisit ? S.visits.find(x => x.id === opts.editVisit) : null;
@@ -1260,6 +1361,7 @@ function sheetVisit(opts = {}) {
       <div class="tags" id="fTags" style="margin-top:10px">${NOTE_TAGS.map(t => `<button type="button" class="tag" data-act="ftag">${esc(t)}</button>`).join('')}</div>
     </div>
     <div>
+      <label class="toggle"><input type="checkbox" id="fCallback"> Dodaj do oddzwonienia</label>
       <span class="lab">4 · Kiedy zadzwonić? <b id="fWhenLbl" style="color:var(--ink)"></b></span>
       <p class="hint" id="fHint" style="margin:-4px 0 8px 2px"></p>
       <div class="days" id="fDays"></div>
@@ -1270,6 +1372,9 @@ function sheetVisit(opts = {}) {
         <label class="toggle"><input type="checkbox" id="fGoogle"> 📆 Otwórz w Kalendarzu Google po zapisaniu</label>
       </div>
     </div>
+    <label><span class="lab">Klasyfikacja klienta</span><select class="inp" id="fRouteKind">
+      <option value="">Bez zmiany</option><option value="client">Klient terenowy</option><option value="prospect">Potencjalny klient</option>
+    </select></label>
     <details class="more"><summary>Data wizyty, adres, e-mail, NIP</summary><div class="in">
       <div class="grid2"><div><span class="lab">Data wizyty</span><input class="inp" type="date" id="fDate" value="${ymd(new Date())}"></div><div><span class="lab">Branża</span><input class="inp" id="fIndustry" placeholder="np. Spożywcza"></div></div>
       <div class="tags">${INDUSTRIES.map(([e, n]) => `<button type="button" class="tag plain" data-act="find" data-k="${esc(n)}">${e} ${esc(n)}</button>`).join('')}</div>
@@ -1356,7 +1461,8 @@ function applyPrefill(p) {
   if (p.dt) { F.dt = p.dt; F.manual = true; $('fHint').textContent = ''; refreshWhen(); }
   if (p.notes) $('fNotes').value = p.notes;
 }
-function saveVisit() {
+async function saveVisit() {
+  if (F.savingRoute) return;
   const v = id => ($(id)?.value || '').trim();
   const rawName = v('fName'), contact = v('fContact'), phone = v('fPhone');
   const street = v('fStreet'), postal = v('fPostal'), city = v('fCity');
@@ -1365,8 +1471,36 @@ function saveVisit() {
   let c = F.clientId ? S.clients.find(x => x.id === F.clientId) : S.clients.find(x => norm(x.name) === norm(rawName));
   const name = rawName || contact || [street, city].filter(Boolean).join(', ') || `Wizyta ${date}`;
   const fields = { industry: v('fIndustry'), contact, phone, email: v('fEmail'), nip: v('fNip'), street, postal, city, coords: parseCoords(v('fCoords')) ? v('fCoords') : '' };
+  const kind = v('fRouteKind');
+  const id = c?.id || (F.newClientId ||= uid('cli'));
+  const routeKind = kind || c?.routeKind;
+  let routeLinked = c?.routeLinked || false;
+  if (routeKind && (kind || routeLinked)) {
+    const form = F;
+    const button = $('sheet').querySelector('[data-act="savevisit"]');
+    F.savingRoute = true;
+    if (button) button.disabled = true;
+    try {
+      if (await window.DzienPremium.request({type: 'status'})) {
+        const entered = Object.fromEntries(Object.entries(fields).filter(([, value]) => value));
+        const response = await window.DzienPremium.fetch('/api/dzien/field-client', {
+          method: 'POST', body: JSON.stringify({ ...c, ...entered, id, name: c?.name || name, kind: routeKind, reminder: F.dt || '' }),
+        });
+        if (!response.ok) throw new Error((await response.json()).error || 'Nie udało się wpisać klienta do trasówki.');
+        routeLinked = true;
+      }
+    } catch (error) {
+      toast(error.message);
+      return;
+    } finally {
+      form.savingRoute = false;
+      if (button) button.disabled = false;
+    }
+    if (F !== form) return;
+  }
   if (c) { Object.entries(fields).forEach(([k, val]) => { if (val) c[k] = val; }); c.updatedAt = new Date().toISOString(); }
-  else { c = { id: uid('cli'), name, ...fields, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; S.clients.push(c); }
+  else { c = { id, name, ...fields, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; S.clients.push(c); }
+  if (routeKind) Object.assign(c, {routeKind, routeLinked, routeReminder: F.dt || ''});
   if (F.editId) {
     const ov = S.visits.find(x => x.id === F.editId);
     if (ov) {
@@ -2402,6 +2536,10 @@ const Native = (() => {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
+  topcallbacks: () => { UI.clientFilter = 'CALL'; UI.clientSub = 'list'; UI.clientQuery = ''; go('clients'); },
+  visitreport: () => { UI.clientSub = 'report'; repPreset('month'); UI.rep.type = 'ONLY_VISITS'; go('clients'); },
+  repxlsx: () => downloadVisitWorkbook(),
+  routeappend: () => $('routeWorkbook').click(),
   settingsshopping: () => { closeSheet(); go('shopping'); },
   back: () => appBack(),
   pickcontact: t => pickContact(t.dataset.target, t.dataset.name),
@@ -2688,6 +2826,13 @@ document.addEventListener('input', e => {
   if (e.target.id === 'fNotes') document.querySelectorAll('#fTags .tag').forEach(b => b.classList.toggle('on', e.target.value.includes(`• ${b.textContent.trim()}`)));
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'routeWorkbook' && e.target.files?.[0]) {
+    const file = e.target.files[0]; e.target.value = ''; downloadVisitWorkbook(file); return;
+  }
+  if (e.target.id === 'fCallback') {
+    F.dt = e.target.checked ? (F.dt || dtl(nowRounded(1))) : '';
+    F.manual = true; refreshWhen(); return;
+  }
   if (e.target.id === 'fTimeIn' && e.target.value) { const [hh, mm] = e.target.value.split(':').map(Number); const d = F.dt ? new Date(F.dt) : new Date(); d.setHours(hh, mm, 0, 0); F.dt = dtl(d); F.manual = true; const h = $('fHint'); if (h) h.textContent = ''; refreshWhen(); return; }
   if (e.target.id === 'vcfIn' && e.target.files?.[0]) {
     const f = e.target.files[0]; const rd = new FileReader();
@@ -2788,7 +2933,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
