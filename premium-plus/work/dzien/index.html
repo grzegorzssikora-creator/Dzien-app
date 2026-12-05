@@ -345,6 +345,16 @@ details.more .inp{box-shadow:none;background:var(--soft)}
 .view>*{animation:pop .3s ease both}
 .view>*:nth-child(2){animation-delay:.03s}.view>*:nth-child(3){animation-delay:.06s}.view>*:nth-child(4){animation-delay:.09s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.priority-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.priority-actions button{display:flex;gap:8px;align-items:center;text-align:left;min-height:54px;padding:10px 12px;border-radius:16px;background:#dcece3;color:#13372e;font-weight:800}
+.priority-actions button:first-child{grid-column:span 2;background:#163e35;color:#fff4db}
+.priority-actions button:last-child{background:#fae3b2;color:#38290e}
+.priority-actions img,.dock img{width:26px;height:26px;border-radius:7px;object-fit:contain}
+.dock img{display:block;margin:auto auto 3px}
+.premium-panel{width:100%;height:68dvh;min-height:340px;border:0;border-radius:16px;background:var(--card)}
+#view>.hello:first-child{padding-top:6px}
+@media(min-width:700px){.priority-actions{grid-template-columns:2fr 1fr 1fr}.priority-actions button:first-child{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -367,14 +377,15 @@ details.more .inp{box-shadow:none;background:var(--soft)}
   <button data-tab="today" class="on"><span>☀️</span>Dziś</button>
   <button data-tab="clients"><span>🏪</span>Klienci</button>
   <button class="plus" data-act="add" aria-label="Dodaj">+</button>
+  <button data-tab="premium"><img src="premium-plus.png" alt="">Premium Plus</button>
   <button data-tab="calendar"><span>🗓️</span>Kalendarz<i class="badge hidden" id="calBadge"></i></button>
-  <a class="btn btn-soft" href="/">📞 Premium Plus</a>
 </nav>
 
 <div class="scrim" id="scrim" data-act="close"></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
 <div class="toast" id="toast"></div>
 
+<script defer src="vendor/xlsx-0.20.3.min.js"></script>
 <script>
 {
 /* ================= DANE ================= */
@@ -708,6 +719,7 @@ function viewToday() {
   const overdue = pending.filter(i => new Date(i.dt) < now);
   const todayAll = all.filter(i => dayDiff(new Date(i.dt)) === 0);
   const callsToday = pending.filter(i => dayDiff(new Date(i.dt)) === 0).length;
+  const callbacks = S.visits.filter(v => v.reminderDateTime && !v.reminderCompleted).length;
   const next = overdue[0] || pending.find(i => new Date(i.dt) >= now);
   const offers = S.clients.filter(c => lastVisit(c.id)?.status === 'Oferta wysłana');
   const ym = ymd(now).slice(0, 7);
@@ -784,16 +796,20 @@ function viewToday() {
   const recentV = [...S.visits].sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))).slice(0, 8);
 
   return `
+    <div class="priority-actions" aria-label="Najważniejsze funkcje">
+      <button data-tab-go="premium"><img src="premium-plus.png" alt=""> Kontakty Premium Plus</button>
+      <button data-act="visit">＋ Nowa wizyta</button>
+      <button data-act="topcallbacks">📞 Oddzwonienia · ${callbacks}</button>
+    </div>
     <div class="hello"><small>${DOW_LONG[now.getDay()]}, ${now.getDate()} ${MONTHS_GEN[now.getMonth()]}</small>
       <div class="h">${hello}!<br>${todayCount ? `Masz ${todayCount} ${plural(todayCount, 'sprawę', 'sprawy', 'spraw')} na dziś.` : overdue.length ? 'Nadrób zaległości.' : 'Dzień jest Twój.'}</div></div>
-    <button class="voice" data-act="voice"><span class="mic">🎙️</span><span><b>Powiedz, co zrobić</b><small>„Zaplanuj trasę do Lewiatana i Żabki” · „Kup mleko i chleb na Biedronkę” · „Przypomnij zadzwonić do Marka jutro o 9”</small></span></button>
+    <button class="voice" data-act="voice"><span class="mic">🎙️</span><span><b>Powiedz, co zrobić</b><small>„Zaplanuj trasę do Lewiatana i Żabki” · „Przypomnij zadzwonić do Marka jutro o 9”</small></span></button>
     <div class="bento">
       ${heroHtml}
       <button class="tile t-tomato" data-tab-go="calendar"><span class="ico">📞</span><span class="num">${callsToday}</span><span class="lbl">do zrobienia dziś</span></button>
       <button class="tile t-sun" data-tab-go="calendar"><span class="ico">⏰</span><span class="num">${overdue.length}</span><span class="lbl">zaległe</span></button>
       <button class="tile t-lilac" data-act="filter-offers"><span class="ico">📄</span><span class="num">${offers.length}</span><span class="lbl">ofert czeka na decyzję</span></button>
       <button class="tile t-sky" data-tab-go="clients"><span class="ico">🏆</span><span class="num">${orders}<small style="font-size:20px;opacity:.6">/${monthVisits.length}</small></span><span class="lbl">zamówień / wizyt w ${MONTHS_LOC[now.getMonth()]}</span></button>
-      <a class="tile t-mint wide2" href="/" style="text-decoration:none;color:inherit"><span class="ico">📞</span><span class="lbl">Kontakty Premium Plus</span><small>Dzwonienie, historia i raporty</small></a>
     </div>
 
     <div class="sec"><span class="h">Trasa na dziś</span><button data-act="plan">+ Zaplanuj</button></div>
@@ -802,11 +818,12 @@ function viewToday() {
     <div class="sec"><span class="h">Plan dnia</span><button data-act="remember">+ Przypomnij</button></div>
     <div class="card">${timeline || `<div class="empty"><b>☕</b>Na dziś nie ma telefonów ani przypomnień.</div>`}</div>
 
-    ${recentV.length ? `<div class="sec"><span class="h">Ostatnie wizyty</span><button data-tab-go="clients">Wszyscy →</button></div>
+    ${recentV.length ? `<div class="sec"><span class="h">Ostatnie wizyty</span><button data-act="visitreport">Raport wizyt →</button></div>
     <div class="hscroll">${recentV.map(v => {
       const st = STATUS[v.status] || STATUS['Zainteresowany'];
       return `<button class="vcard" data-act="client" data-id="${esc(v.clientId)}"><div class="who"><span class="av" style="background:${st.c}">${esc(initials(v.clientName))}</span><div style="min-width:0"><b>${esc(v.clientName)}</b><small>${st.e} ${esc(st.l)} · ${esc(dateLabel(v.date))}</small></div></div>${v.notes ? `<p>${esc(v.notes)}</p>` : ''}</button>`;
     }).join('')}</div>` : ''}
+    <div class="sec"><span class="h">Zakupy</span><button data-tab-go="shopping">Otwórz listę →</button></div>
   `;
 }
 function plural(n, one, few, many) { if (n === 1) return one; const l = n % 10, t = n % 100; return l >= 2 && l <= 4 && (t < 12 || t > 14) ? few : many; }
@@ -814,7 +831,7 @@ function plural(n, one, few, many) { if (n === 1) return one; const l = n % 10, 
 /* ================= WIDOK: KLIENCI ================= */
 function viewClients() {
   const sub = `<div class="subtabs"><button class="${UI.clientSub === 'list' ? 'on' : ''}" data-act="csub" data-k="list">🏪 Klienci</button><button class="${UI.clientSub === 'report' ? 'on' : ''}" data-act="csub" data-k="report">📊 Raport</button></div>`;
-  if (UI.clientSub === 'report') return sub + '<div class="acts"><a class="btn btn-soft" href="/?widok=report">📊 Raport Premium Plus</a></div>' + viewReport();
+  if (UI.clientSub === 'report') return sub + '<div class="acts"><button class="btn btn-soft" data-act="premium-report">📊 Raport Premium Plus</button></div>' + viewReport();
   const q = norm(UI.clientQuery);
   const f = UI.clientFilter;
   const pendingByClient = new Set(S.visits.filter(v => v.reminderDateTime && !v.reminderCompleted).map(v => v.clientId));
@@ -830,7 +847,7 @@ function viewClients() {
   return `
     <div class="hello"><small>W bazie: ${S.clients.length} · wizyt: ${S.visits.length}</small><div class="h">Klienci</div></div>
     ${sub}
-    <div class="acts"><button class="btn btn-soft" id="premiumSync" onclick="refreshPremiumClients()">Odśwież klientów z trasówki</button><a class="btn btn-soft" href="/">Edytuj trasówkę Premium Plus</a><a class="btn btn-soft" href="/trasowka.xlsx">Pobierz trasówkę Excel</a></div>
+    <div class="acts"><button class="btn btn-soft" id="premiumSync" onclick="refreshPremiumClients()">Odśwież klientów z trasówki</button><button class="btn btn-soft" data-act="premium-client">Edytuj trasówkę Premium Plus</button><a class="btn btn-soft" href="/trasowka.xlsx">Pobierz trasówkę Excel</a></div>
     <div class="search"><span>🔍</span><input id="cq" type="search" placeholder="Szukaj: nazwa, miasto, telefon, notatka" value="${esc(UI.clientQuery)}" autocomplete="off"></div>
     <div class="chips">${chips.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="cfilter" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     ${list.length ? `<div class="cgrid">${list.map(({ c, lv }) => {
@@ -864,6 +881,61 @@ function reportRows() {
     return true;
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
+function workbookRows() {
+  const report = [
+    ['Typ', 'Data', 'Klient', 'Telefon', 'Adres', 'Status', 'Notatka'],
+    ...reportRows().map(r => [r.type, r.date, r.name, r.phone, r.address, r.status, r.notes]),
+  ];
+  const prospects = [['ID klienta', 'Klient', 'Adres', 'Telefon', 'NIP', 'Ostatnia wizyta', 'Oddzwonić']];
+  for (const client of S.clients.filter(c => c.routeKind === 'prospect')) {
+    const visit = lastVisit(client.id);
+    const callback = S.visits.filter(v => v.clientId === client.id && v.reminderDateTime && !v.reminderCompleted)
+      .map(v => v.reminderDateTime).sort()[0];
+    prospects.push([client.id, client.name, clientAddr(client), client.phone || '', client.nip || '',
+      visit?.date || '', callback || '']);
+  }
+  const callbacks = [['Klient', 'Telefon', 'Oddzwonić', 'Cel'],
+    ...S.visits.filter(v => v.reminderDateTime && !v.reminderCompleted)
+      .sort((a, b) => a.reminderDateTime.localeCompare(b.reminderDateTime))
+      .map(v => [v.clientName, v.phone || '', v.reminderDateTime, v.reminderNote || ''])];
+  return {report, prospects, callbacks};
+}
+
+async function downloadVisitWorkbook(file) {
+  const excel = window.XLSX;
+  if (!excel) { toast('Eksport Excel jeszcze się ładuje.'); return; }
+  try {
+    const rows = workbookRows();
+    if (file && rows.prospects.length === 1) { toast('Brak potencjalnych klientów do dopisania.'); return; }
+    const book = file ? excel.read(await file.arrayBuffer(), {cellStyles: true}) : excel.utils.book_new();
+    const add = (name, data) => {
+      const sheet = excel.utils.aoa_to_sheet(data);
+      sheet['!cols'] = data[0].map((_, i) => ({wch: i === 0 ? 21 : 25}));
+      sheet['!autofilter'] = {ref: sheet['!ref']};
+      excel.utils.book_append_sheet(book, sheet, name, true);
+    };
+    if (!file) add('Raport wizyt', rows.report);
+    add('Potencjalni klienci', rows.prospects);
+    if (!file) add('Oddzwonienia', rows.callbacks);
+    const filename = file ? file.name.replace(/\.xlsx$/i, '') + '-z-kandydatami.xlsx' : 'Dzien-raport-' + ymd(new Date()) + '.xlsx';
+    const bytes = excel.write(book, {type: 'array', bookType: 'xlsx', cellStyles: true});
+    const result = new File([bytes], filename, {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    if (navigator.canShare?.({files: [result]})) {
+      try { await navigator.share({files: [result], title: filename}); }
+      catch (error) { if (error.name === 'AbortError') return; else throw error; }
+    } else {
+      const url = URL.createObjectURL(result);
+      const link = document.createElement('a');
+      link.href = url; link.download = filename;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    toast('Przygotowano plik Excel.');
+  } catch {
+    toast('Nie udało się przygotować pliku. Sprawdź, czy trasówka jest plikiem XLSX.');
+  }
+}
+
 function viewReport() {
   if (!UI.rep) repPreset('month');
   const r = UI.rep;
@@ -889,7 +961,10 @@ function viewReport() {
       <div class="tile t-sun"><span class="num">${conv}%</span><span class="lbl">skuteczność wizyt</span></div>
     </div>
     <div class="acts noprint" style="margin-top:12px">
-      <button class="btn btn-ink" data-act="repcopy">📋 Kopiuj raport (e-mail / SMS)</button>
+      <button class="btn btn-ink" data-act="repxlsx">Pobierz raport Excel</button>
+      <button class="btn btn-soft" data-act="routeappend">Dodaj arkusz do trasówki Excel</button>
+      <input id="routeWorkbook" type="file" accept=".xlsx" hidden>
+      <button class="btn btn-soft" data-act="repcopy">📋 Kopiuj raport (e-mail / SMS)</button>
       <button class="btn btn-soft" data-act="repcsv">📊 Kopiuj CSV (Excel)</button>
       <button class="btn btn-soft" data-act="repprint">🖨️ Drukuj / PDF</button>
     </div>
@@ -1008,10 +1083,27 @@ function viewShopping() {
 }
 
 /* ================= RENDER ================= */
+function openPremium(clientId, report = false) {
+  const params = new URLSearchParams();
+  if (clientId) params.set('klient', clientId);
+  if (report) params.set('widok', 'report');
+  UI.premiumPath = params.size ? '/?' + params : '/';
+  closeSheet();
+  go('premium');
+}
+
+function viewPremium() {
+  const href = UI.premiumPath || '/';
+  return `<div class="sec"><span class="h">Kontakty Premium Plus</span><button data-tab-go="today">Wróć do „Dziś”</button></div>
+    <iframe class="premium-panel" src="${esc(href)}" title="Kontakty Premium Plus"></iframe>`;
+}
 function render() {
   ensureLists();
   const v = $('view');
-  v.innerHTML = UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
+  const currentFrame = v.querySelector('.premium-panel');
+  if (UI.tab !== 'premium' || currentFrame?.getAttribute('src') !== (UI.premiumPath || '/')) {
+    v.innerHTML = UI.tab === 'premium' ? viewPremium() : UI.tab === 'clients' ? viewClients() : UI.tab === 'calendar' ? viewCalendar() : UI.tab === 'shopping' ? viewShopping() : viewToday();
+  }
   document.querySelectorAll('.dock [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.tab));
   updateBackBtn();
   const lateN = items().filter(listable).filter(i => !i.done && new Date(i.dt) < new Date()).length;
@@ -1091,6 +1183,8 @@ function refreshWhen() {
   if (box) box.classList.toggle('hidden', !F.dt);
   if (lbl) lbl.textContent = F.dt ? when(F.dt) : 'bez terminu';
   if (raw) raw.value = F.dt || '';
+  const callback = $('fCallback');
+  if (callback) callback.checked = Boolean(F.dt);
 }
 
 /* ----- KONTAKTY Z TELEFONU (Contact Picker, Chrome na Androidzie) ----- */
@@ -1262,6 +1356,7 @@ function sheetVisit(opts = {}) {
       <div class="tags" id="fTags" style="margin-top:10px">${NOTE_TAGS.map(t => `<button type="button" class="tag" data-act="ftag">${esc(t)}</button>`).join('')}</div>
     </div>
     <div>
+      <label class="toggle"><input type="checkbox" id="fCallback"> Dodaj do oddzwonienia</label>
       <span class="lab">4 · Kiedy zadzwonić? <b id="fWhenLbl" style="color:var(--ink)"></b></span>
       <p class="hint" id="fHint" style="margin:-4px 0 8px 2px"></p>
       <div class="days" id="fDays"></div>
@@ -1586,7 +1681,7 @@ function sheetClient(id) {
     </div>
     <div class="acts">
       <button class="btn btn-ink" data-act="visit" data-client="${esc(c.id)}">+ Wizyta</button>
-      ${c.premiumId ? `<a class="btn btn-soft" href="/?klient=${encodeURIComponent(c.premiumId)}">📞 Otwórz w Premium Plus</a>` : ''}
+      ${c.premiumId ? `<button class="btn btn-soft" data-act="premium-client" data-id="${esc(c.premiumId)}">📞 Otwórz w Premium Plus</button>` : ''}
       ${addr || clientPos(c) ? `<a class="btn btn-soft" href="${esc(mapHref(clientPos(c) ? `${clientPos(c).lat},${clientPos(c).lon}` : addr))}" target="_blank" rel="noopener">🧭 Nawiguj</a>` : ''}
       <button class="btn btn-soft" data-act="plantoday" data-id="${esc(c.id)}">🗺️ Do trasy dziś</button>
       <span class="pill" style="align-self:center">${clientPos(c) ? `📍 GPS${c.geoFrom === 'adres' ? ' z adresu' : ''}` : addr ? '🏠 tylko adres' : '⚠️ brak adresu i GPS'}</span>
@@ -1595,7 +1690,7 @@ function sheetClient(id) {
     <div><span class="lab">Historia (${vs.length})</span>
       ${vs.length ? `<div class="hist">${vs.map(v => { const s = STATUS[v.status] || STATUS['Zainteresowany']; return `<div style="--c:${s.c}"><b>${esc(dateLabel(v.date))}</b> · ${s.e} ${esc(s.l)}${v.reminderDateTime ? ` · 📞 ${esc(when(v.reminderDateTime))}${v.reminderCompleted ? ' ✓' : ''}` : ''}${v.notes ? `<p>${esc(v.notes)}</p>` : ''}<span style="display:flex;gap:6px;margin-top:6px"><button class="mini" style="min-height:30px;font-size:11.5px" data-act="editvisit" data-id="${esc(v.id)}">✏️ Edytuj</button><button class="mini" style="min-height:30px;font-size:11.5px" data-act="delvisit" data-id="${esc(v.id)}">🗑 Usuń wpis</button></span></div>`; }).join('')}</div>` : '<p class="hint">Jeszcze bez wizyt.</p>'}
     </div>
-    ${c.premiumId ? `<a class="btn btn-soft" href="/?klient=${encodeURIComponent(c.premiumId)}">Edytuj dane w trasówce Premium Plus</a>` : `<details class="more"><summary>Edytuj dane klienta</summary><div class="in">
+    ${c.premiumId ? `<button class="btn btn-soft" data-act="premium-client" data-id="${esc(c.premiumId)}">Edytuj dane w trasówce Premium Plus</button>` : `<details class="more"><summary>Edytuj dane klienta</summary><div class="in">
       <input class="inp" id="eName" value="${esc(c.name)}" placeholder="Nazwa">
       <div class="grid2"><input class="inp" id="eContact" value="${esc(c.contact || '')}" placeholder="Osoba">${telInput('ePhone', c.phone, 'Telefon', 'eContact')}</div>
       <div class="grid2"><input class="inp" id="eEmail" value="${esc(c.email || '')}" placeholder="E-mail"><input class="inp" id="eIndustry" value="${esc(c.industry || '')}" placeholder="Branża"></div>
@@ -1997,7 +2092,7 @@ function runCommand(text) {
     }
     const client = matches[0];
     if (client.premiumId) {
-      location.assign('/?klient=' + encodeURIComponent(client.premiumId));
+      openPremium(client.premiumId);
       return;
     }
     sheetClient(client.id);
@@ -2465,6 +2560,12 @@ const Native = (() => {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
+  'premium-client': button => openPremium(button.dataset.id),
+  'premium-report': () => openPremium(null, true),
+  topcallbacks: () => { UI.clientFilter = 'CALL'; UI.clientSub = 'list'; UI.clientQuery = ''; go('clients'); },
+  visitreport: () => { UI.clientSub = 'report'; repPreset('month'); UI.rep.type = 'ONLY_VISITS'; go('clients'); },
+  repxlsx: () => downloadVisitWorkbook(),
+  routeappend: () => $('routeWorkbook').click(),
   settingsshopping: () => { closeSheet(); go('shopping'); },
   back: () => appBack(),
   pickcontact: t => pickContact(t.dataset.target, t.dataset.name),
@@ -2767,6 +2868,13 @@ document.addEventListener('input', e => {
   if (e.target.id === 'fNotes') document.querySelectorAll('#fTags .tag').forEach(b => b.classList.toggle('on', e.target.value.includes(`• ${b.textContent.trim()}`)));
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'routeWorkbook' && e.target.files?.[0]) {
+    const file = e.target.files[0]; e.target.value = ''; downloadVisitWorkbook(file); return;
+  }
+  if (e.target.id === 'fCallback') {
+    F.dt = e.target.checked ? (F.dt || dtl(nowRounded(1))) : '';
+    F.manual = true; refreshWhen(); return;
+  }
   if (e.target.id === 'fTimeIn' && e.target.value) { const [hh, mm] = e.target.value.split(':').map(Number); const d = F.dt ? new Date(F.dt) : new Date(); d.setHours(hh, mm, 0, 0); F.dt = dtl(d); F.manual = true; const h = $('fHint'); if (h) h.textContent = ''; refreshWhen(); return; }
   if (e.target.id === 'vcfIn' && e.target.files?.[0]) {
     const f = e.target.files[0]; const rd = new FileReader();

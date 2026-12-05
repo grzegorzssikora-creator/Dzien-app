@@ -17,6 +17,8 @@ workbook = Path(os.environ.get('PREMIUM_WORKBOOK','output/Trasowka-Klienci-zaktu
 files = {
     '/dzien/': Path('work/dzien/index.html'),
     '/dzien/contacts.js': Path('work/dzien/contacts.js'),
+    '/dzien/premium-plus.png': Path('work/dzien/premium-plus.png'),
+    '/dzien/vendor/xlsx-0.20.3.min.js': Path('work/dzien/vendor/xlsx-0.20.3.min.js'),
     '/': html, '/pobierz': html, '/trasowka.xlsx': workbook,
     '/pobierz-trasowke': Path('work/download-page.html'),
     '/raport-aktualnosci': Path('output/Raport-aktualnosci-trasowki.html'),
@@ -188,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         file = files[route]
         data = file.read_bytes()
         if route == '/':
-            data = data.replace(b'<header>', b'<header><p><a style="color:inherit" href="/dzien/">Dzie&#324; handlowca: wizyty i trasy</a></p>', 1)
+            if self.headers.get('Sec-Fetch-Dest') != 'iframe':
+                data = data.replace(b'<header>', b'<header><p><a style="color:inherit" href="/dzien/">Dzie&#324; handlowca: wizyty i trasy</a></p>', 1)
             release_meta = f'<meta name="module-version" content="{module_version(data)}">'.encode()
             data = data.replace(b'</title>', b'</title>'+release_meta, 1)
             data = data.replace(b'data-sync="off"', b'data-sync="on"', 1)
