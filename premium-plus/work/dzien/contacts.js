@@ -45,7 +45,10 @@ async function refreshPremiumClients() {
 async function writeFieldClient(client) {
   const keys = ['id', 'name', 'contact', 'phone', 'street', 'postal', 'city', 'nip',
     'coords', 'reminder', 'kind'];
-  const body = Object.fromEntries(keys.map(key => [key, String(client[key] ?? '')]));
+  return sendFieldClient(Object.fromEntries(keys.map(key => [key, String(client[key] ?? '')])));
+}
+
+async function sendFieldClient(body) {
   const response = await fetch('/api/dzien/field-client', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},

@@ -1985,6 +1985,30 @@ function runCommand(text) {
   text = (text || '').trim();
   if (!text) { toast('Powiedz albo wpisz polecenie.'); return; }
   const low = norm(text);
+  const remove = low.match(/^usun (?:klienta|sklep)(?:\s+(.+))?$/);
+  if (remove) {
+    const name = (remove[1] || '').replace(/[.!?]+$/, '').trim();
+    const matches = name ? S.clients.filter(client => norm(client.name) === name) : [];
+    closeSheet();
+    if (matches.length !== 1) {
+      go('clients');
+      toast(name ? 'Wybierz kartę właściwego sklepu z listy.' : 'Podaj nazwę klienta albo wybierz jego kartę.');
+      return;
+    }
+    const client = matches[0];
+    if (client.premiumId) {
+      location.assign('/?klient=' + encodeURIComponent(client.premiumId));
+      return;
+    }
+    sheetClient(client.id);
+    const button = $('delClientBtn');
+    if (button) {
+      button.closest('details').open = true;
+      ACT.delclient(button);
+      button.focus();
+    }
+    return;
+  }
   // nawigacja
   const nav = [[/^(pokaz|otworz|przejdz)?\s*(kalendarz|przypomnienia)/, 'calendar'], [/^(pokaz|otworz|przejdz)?\s*(zakupy|liste zakupow|koszyk)$/, 'shopping'], [/^(pokaz|otworz|przejdz)?\s*(klient|baze)/, 'clients'], [/^(pokaz|otworz)?\s*(raport)/, 'report'], [/^(pokaz|otworz)?\s*(dzis|start|ekran glowny)$/, 'today']];
   for (const [rx, tab] of nav) if (rx.test(low)) { closeSheet(); if (tab === 'report') { UI.clientSub = 'report'; go('clients'); } else go(tab); toast('Gotowe.'); return; }
@@ -2650,10 +2674,26 @@ const ACT = {
   },
   plantoday: t => { const d = ymd(new Date()); if (!S.plans.some(p => p.clientId === t.dataset.id && p.date === d)) S.plans.push({ id: uid('plan'), clientId: t.dataset.id, date: d, done: false }); save(); optimizeRoute(d, true); toast('Dodano do dzisiejszej trasy i ułożono kolejność.'); },
   saveclient: saveClient,
-  delclient: t => {
-    if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Na pewno? Dotknij jeszcze raz'; t.classList.add('btn-tomato'); return; }
-    S.visits = S.visits.filter(v => v.clientId !== F.id); S.plans = S.plans.filter(p => p.clientId !== F.id); S.clients = S.clients.filter(c => c.id !== F.id);
-    save(); closeSheet(); render(); toast('Usunięto klienta.');
+  delclient: async t => {
+    const client = S.clients.find(item => item.id === F.id);
+    if (!client || t.disabled) return;
+    if (t.dataset.sure !== '1') {
+      t.dataset.sure = '1';
+      t.textContent = client.routeKind ? 'Potwierdź usunięcie z trasówki i wizyt' : 'Potwierdź usunięcie klienta i wizyt';
+      t.classList.add('btn-tomato');
+      return;
+    }
+    t.disabled = true;
+    if (client.routeKind) {
+      try { await sendFieldClient({operation: 'delete', id: client.id}); }
+      catch (error) { t.disabled = false; toast(error.message); return; }
+    }
+    S.visits = S.visits.filter(v => v.clientId !== client.id);
+    S.plans = S.plans.filter(p => p.clientId !== client.id);
+    S.clients = S.clients.filter(c => c.id !== client.id);
+    S.quickReminders = S.quickReminders.filter(item => item.id !== 'route-' + client.id);
+    save(); closeSheet(); render();
+    toast(client.routeKind ? 'Usunięto klienta z trasówki i zapisano Excel.' : 'Usunięto klienta.');
   },
   // szybki wpis
   qex: t => { $('qText').value = t.textContent.trim(); const h = $('vHeard'); if (h) { h.textContent = t.textContent.trim(); h.classList.remove('dim'); } },
@@ -2851,4 +2891,3 @@ setInterval(() => { if (!$('sheet').classList.contains('on') && UI.tab === 'toda
 <script src="/dzien/contacts.js"></script>
 </body>
 </html>
-

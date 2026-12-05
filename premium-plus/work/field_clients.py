@@ -23,7 +23,8 @@ def save_field_client(catalog, payload):
             raise ValueError('Sprawdź dane klienta.')
         values.append(value.strip())
     client_id, name = values[:2]
-    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', client_id) or not name:
+    validate_id(client_id)
+    if not name:
         raise ValueError('Podaj nazwę klienta.')
     if values[-1]:
         datetime.fromisoformat(values[-1])
@@ -68,3 +69,31 @@ def read_field_clients(path):
         ]
     finally:
         book.close()
+
+def validate_id(client_id):
+    if not isinstance(client_id, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', client_id):
+        raise ValueError('Nieprawidłowy identyfikator klienta.')
+
+
+def delete_field_client(catalog, client_id):
+    validate_id(client_id)
+    document, _, _ = catalog.read()
+    book = openpyxl.load_workbook(catalog.workbook)
+    changed = False
+    try:
+        for title in SHEETS.values():
+            if title not in book:
+                continue
+            sheet = book[title]
+            matches = [cell.row for (cell,) in sheet.iter_rows(min_row=2, max_col=1)
+                       if cell.value == client_id]
+            for row in reversed(matches):
+                sheet.delete_rows(row)
+            if matches:
+                sheet.auto_filter.ref = sheet.dimensions
+                changed = True
+        if changed:
+            catalog.commit(document, book, [])
+    finally:
+        book.close()
+    return {'saved': True}

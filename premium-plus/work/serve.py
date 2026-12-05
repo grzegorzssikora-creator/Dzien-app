@@ -9,7 +9,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 import os
 import contacts
-from field_clients import read_field_clients, save_field_client
+from field_clients import delete_field_client, read_field_clients, save_field_client
 from catalog import Catalog, LOCK
 from urllib.parse import parse_qs, urlsplit
 html = Path(os.environ.get('PREMIUM_HTML','output/Premium-Plus.html'))
@@ -125,7 +125,13 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 catalog.recover()
                 if route == '/api/dzien/field-client':
-                    result = save_field_client(catalog, command)
+                    operation = command.get('operation', 'save')
+                    if operation == 'delete':
+                        result = delete_field_client(catalog, command['id'])
+                    elif operation == 'save':
+                        result = save_field_client(catalog, command)
+                    else:
+                        raise ValueError('Nieznana operacja.')
                 elif route == '/api/catalog':
                     result = catalog.apply(command)
                 elif route == '/api/catalog/routes':
