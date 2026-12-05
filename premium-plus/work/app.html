@@ -1,0 +1,1702 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontakty Premium+</title>
+<style>
+:root{font:15px system-ui,sans-serif;color:#142c28;background:#f2f6f3;accent-color:#176753}*{box-sizing:border-box}body{margin:0}header{background:#123a32;color:white;padding:22px max(20px,calc((100vw - 1300px)/2));display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1,h2,h3,p{margin:0 0 12px}h1{font-size:26px;margin:0}h2{font-size:21px}h3{font-size:17px}main{max-width:1340px;margin:auto;padding:20px}.panel{background:white;border:1px solid #d6e2dc;border-radius:14px;padding:18px;min-width:0}.layout{display:grid;grid-template-columns:minmax(290px, .75fr) minmax(0,1.25fr);gap:18px}.bar,.grid{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.grid>*{flex:1;min-width:135px}.muted,small{color:#516960}.bar{margin-bottom:10px}header .bar{margin:0}button,input,select,textarea,.call{font:inherit;border:1px solid #b8cbc1;border-radius:8px;padding:8px 10px;background:white;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:hover:not(:disabled),.call:hover{background:#e5f1eb}button.primary,.call{background:#176753;color:white;border-color:#176753}button.primary:hover,.call:hover{background:#124d40}header button{color:#142c28}header a{color:white;text-underline-offset:3px;padding:8px 2px}header button[aria-pressed=true]{background:#c9ecdc}input:not([type=checkbox]),textarea,select{width:100%}textarea{resize:vertical}label{display:block;margin-bottom:9px}label>span{display:block;font-weight:600;margin-bottom:4px}fieldset{border:1px solid #d6e2dc;border-radius:8px;margin:0 0 10px;padding:10px 12px}fieldset label{margin:4px 0}.list{overflow:auto;max-height:68vh;display:grid;gap:6px;align-content:start}.card{text-align:left;width:100%;overflow-wrap:anywhere}.bar button[aria-pressed=true]{background:#c9ecdc}.card.active{background:#def0e7;border-color:#38836f}.card small{display:block;margin-top:3px}.call{display:inline-block;text-decoration:none}.tag{display:inline-block;background:#dceee5;border-radius:20px;padding:3px 9px;margin:0 5px 8px 0}.history{margin-top:20px}.entry{padding:12px 0;border-top:1px solid #d6e2dc;overflow-wrap:anywhere}.note{white-space:pre-wrap;margin:7px 0}.metrics{display:flex;flex-wrap:wrap;gap:10px;margin:13px 0}.metric{background:#edf5ef;border-radius:8px;padding:10px 14px}.metric b{display:block;font-size:23px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{border-bottom:1px solid #d6e2dc;padding:9px;vertical-align:top}footer{margin-top:15px;color:#516960}#message{min-height:22px;margin-bottom:8px;color:#176753}[hidden]{display:none!important}@media(max-width:740px){.layout{grid-template-columns:1fr}.list{max-height:260px}main{padding:12px}header{padding:15px}}
+#back-to-list{margin-bottom:12px}
+#network-message{border-radius:8px;padding:8px 10px;background:#fff0ca;color:#694e15}
+.call-recipient{margin-bottom:5px;font-weight:650;overflow-wrap:anywhere}
+
+.last-action{display:block;margin:7px 0;padding:7px 9px;border-left:3px solid #38836f;border-radius:4px;background:#edf5ef}
+.last-action span{display:block;overflow-wrap:anywhere}
+.last-action small{display:block}
+.follow-up-date{font-weight:650;color:#77351f}
+#missed-report{margin:10px 0 16px}
+#missed-report summary{cursor:pointer;font-weight:650}
+
+.missed-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start}
+.missed-tools{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.missed-tools button,.missed-tools a{white-space:nowrap;text-align:center}
+#client-tasks{margin-block:12px}
+#edit-contact-dialog,#edit-task-dialog{border:1px solid #d6e2dc;border-radius:14px;padding:18px;width:min(92vw,460px);color:#142c28}
+#edit-contact-dialog::backdrop,#edit-task-dialog::backdrop{background:#123a326a}
+.nav-link{padding:8px 10px;border:1px solid #b8cbc1;border-radius:8px;color:#176753}
+@media(max-width:420px){.missed-row{grid-template-columns:1fr}.missed-row .missed-remove{justify-self:end}}
+
+#call-queues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#call-queues button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:48px;text-align:left;background:#f4f8f5}
+#call-queues button[aria-pressed=true]{background:#dcefe5;border-color:#38836f}
+#call-queues [data-queue=missed]{border-color:#e4b7a3;background:#fff2eb;color:#77351f}
+#call-queues [data-queue=missed][aria-pressed=true]{border-color:#a04c2d;background:#ffe0d1}
+.queue-count{min-width:2em;padding:3px 6px;border-radius:20px;background:#fff;text-align:center}
+.card{padding:10px 12px}
+.card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.card-status{flex:0 0 auto;max-width:100%;margin-inline-start:auto;font-size:16px;font-weight:700;line-height:1.25;padding:6px 11px;border-radius:20px;background:#e8f0eb;color:#315b4b;text-align:center}
+.card-status.missed{background:#ffeadf;color:#77351f}
+.card-status.stale{background:#fff0ca;color:#694e15}
+@media(max-width:420px){.card-top{flex-wrap:wrap}}
+#call-links{margin-bottom:12px}
+@media(max-width:740px){
+  button,.call,select,input:not([type=checkbox]){min-height:44px}
+  input,textarea,select{font-size:16px}
+  #detail{display:none}
+  .show-client aside{display:none}
+  .show-client #detail{display:block}
+  #call-links .call{display:flex;align-items:center;width:100%}
+  .list{max-height:none}
+}
+.view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0 22px}
+.overview-tile{text-align:left;padding:14px;min-height:84px;background:#edf5ef}
+.overview-tile strong{display:block;font-size:26px;margin-bottom:3px}
+.overview-tile[data-overview-queue=missed]{background:#fff2eb;border-color:#e4b7a3;color:#77351f}
+.activity-list,.task-list{display:grid;gap:8px}
+.activity-row,.task-row{border:1px solid #d6e2dc;border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.activity-row button,.task-row button{text-align:left;overflow-wrap:anywhere}
+.activity-row small,.task-row small{display:block;margin-top:3px}
+.task-row label{margin:0;display:flex;align-items:center;gap:7px;min-height:36px}
+.task-row input{width:18px;height:18px}
+.task-controls{max-width:310px}
+@media(max-width:740px){.activity-row,.task-row{align-items:flex-start}.overview-tile{min-height:75px}}
+.client-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.client-box{border:1px solid #d6e2dc;border-radius:12px;padding:14px;min-width:0;background:#f8fbf9}
+.client-box h3{margin:0 0 7px}.store-address{font-style:normal;overflow-wrap:anywhere;line-height:1.55}
+.store-address strong,.store-address span{display:block}
+.client-address-actions{margin-top:10px}
+.client-address-actions .nav-link{display:inline-flex;align-items:center;font-weight:650;text-decoration:none;background:white}
+.client-facts{margin:0 0 14px;padding:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+.client-facts dt{color:#516960;font-size:13px;font-weight:600}.client-facts dd{margin:2px 0;overflow-wrap:anywhere}
+@media(max-width:740px){.client-meta{grid-template-columns:1fr}.client-address-actions a{min-height:44px}}
+#catalog-dialog{width:min(94vw,640px);max-height:90vh;border:1px solid #d6e2dc;border-radius:14px;padding:18px;color:#142c28}
+#catalog-dialog::backdrop{background:#123a326a}
+#catalog-error{color:#8e2c22}
+
+.outcome-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.outcome-options label{display:flex;align-items:center;gap:12px;min-height:60px;margin:0;padding:12px;border:1px solid #afc4bb;border-radius:9px;background:#fff;font-size:1.13rem;line-height:1.3;font-weight:650;cursor:pointer}
+.outcome-options input[type=radio]{flex:none;width:21px;height:21px;margin:0}
+.outcome-options label:has(input:checked){background:#dcefe5;border-color:#176753}
+.outcome-options label:has(input:focus-visible){outline:2px solid #176753;outline-offset:2px}
+#summary .metric,#office-summary .metric{text-align:left;color:inherit;min-height:48px}
+#summary .metric[aria-pressed=true],#office-summary .metric[aria-pressed=true]{border-color:#176753;background:#d6ece1}
+.office-report{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
+.office-report .entry{border:1px solid #d6e2dc;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+
+@media(max-width:640px){
+  #report-rows table,#report-rows tbody{display:block;width:100%}
+  #report-rows thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #report-rows tr{display:grid;gap:4px;padding:12px;margin:0 0 10px;border:1px solid #d6e2dc;border-radius:8px}
+  #report-rows td{display:block;padding:3px 0;border:0;min-width:0;overflow-wrap:anywhere}
+  #report-rows td[data-label]:not(:empty)::before{content:attr(data-label);display:block;font-size:.85rem;font-weight:700}
+}
+</style>
+<header>
+<h1>Kontakty Premium+</h1>
+<nav class="view-tabs" aria-label="Widoki">
+<button id="overview-tab" data-view="overview" aria-pressed="true">Pulpit</button>
+<button id="client-tab" data-view="client" aria-pressed="false">Klienci</button>
+<button id="key-tab" data-view="key" aria-pressed="false">Kluczowi klienci</button>
+<button id="tasks-tab" data-view="tasks" aria-pressed="false">Zadania</button>
+<button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
+<button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
+<a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
+</nav>
+</header>
+<main data-sync="off">
+<div id="message" role="status"></div>
+<p id="update-message" role="status" hidden></p>
+<p id="network-message" role="status" hidden></p>
+<section id="overview-view" class="panel">
+<h2>Pulpit</h2>
+<p class="muted" id="overview-scope"></p>
+<div class="overview-grid" id="overview-metrics">
+<button class="overview-tile" type="button" data-overview-queue="uncalled"><strong>0</strong>Do obdzwonienia</button>
+<button class="overview-tile" type="button" data-overview-queue="missed"><strong>0</strong>Nieodebrane</button>
+<button class="overview-tile" type="button" data-overview-queue="stale"><strong>0</strong>Do ponownego kontaktu</button>
+<button class="overview-tile" type="button" id="overview-tasks"><strong>0</strong>Otwarte zadania</button>
+</div>
+<h3>Ostatnie kontakty</h3>
+<div id="overview-activity" class="activity-list"></div>
+</section>
+<section id="key-view" class="panel" hidden>
+<h2>Kluczowi klienci Premium+</h2>
+<p class="muted">Klienci odwiedzani osobiście. Otwórz partnera, aby zapisać wizytę.</p>
+<label class="task-controls"><span>Szukaj partnera lub miasta</span><input id="key-search" type="search"></label>
+<div id="key-list" class="activity-list"></div>
+</section>
+<section id="tasks-view" class="panel" hidden>
+<h2>Zadania <small id="tasks-count"></small></h2>
+<label class="task-controls"><span>Pokaż zadania</span><select id="task-status"><option value="open">Otwarte</option><option value="done">Wykonane</option><option value="all">Wszystkie</option></select></label>
+<div id="tasks-list" class="task-list"></div>
+</section>
+<section id="client-view" class="layout" hidden>
+<aside class="panel">
+<h2>Klienci <small id="count"></small></h2>
+<label><span>Szukaj klienta</span><input id="search" type="search" placeholder="Nazwa, miasto, telefon lub NIP"></label>
+<div class="grid">
+<label><span>Pakiet</span><select id="package"></select></label>
+<label><span>Przedstawiciel</span><select id="rep"></select></label>
+</div>
+<div class="grid">
+<label><span>Numer telefonu</span><select id="phone-filter"><option value="">Wszystkie punkty</option><option value="yes">Z numerem do połączenia</option><option value="no">Brak numeru do połączenia</option></select></label>
+</div>
+<div id="call-queues" aria-label="Kolejki telefonów">
+<button type="button" data-queue="uncalled">Do obdzwonienia</button>
+<button type="button" data-queue="missed">Nieodebrane</button>
+<button type="button" data-queue="stale">Dawno dzwoniłem</button>
+<button type="button" data-queue="recent">Ostatnio dzwoniłem</button>
+<button type="button" data-queue="action">Podjęte akcje</button>
+</div>
+<label><span>Próg ponownego telefonu</span><select id="call-age"><option value="7">7 dni</option><option value="14">14 dni</option><option value="30" selected>30 dni</option><option value="60">60 dni</option><option value="90">90 dni</option></select></label>
+<label><span>Lista kontaktów</span><select id="queue"><option value="">Wszyscy</option><option value="uncalled">Do obdzwonienia</option><option value="stale">Dawno dzwoniłem</option><option value="recent">Ostatnio dzwoniłem</option><option value="action">Podjęte akcje</option><option value="new">Bez kontaktu</option><option value="missed">Nieodebrane</option><option value="tasks">Z otwartym zadaniem</option></select></label>
+<p id="missed-actions" class="muted" hidden>Ustaw termin przy kliencie. Nieodebrana próba pozostaje na liście do odbytej rozmowy.</p>
+<div class="bar"><button id="catalog-add" type="button" class="primary" data-catalog-add hidden>Dodaj klienta</button></div>
+<div class="list" id="list"></div>
+</aside>
+<section class="panel" id="detail">
+<button id="back-to-list" type="button" hidden>← Wróć do listy klientów</button>
+<p id="empty" class="muted">Wybierz klienta, aby otworzyć jego kartę i zapisać kontakt.</p>
+<div id="record" hidden>
+<h2 id="client-name" tabindex="-1"></h2>
+<div id="client-info"></div><div id="catalog-card-actions" class="bar" hidden><button type="button" data-catalog-edit>Edytuj dane sklepu</button><button type="button" data-catalog-delete>Usuń sklep</button></div><p class="muted" id="client-activity"></p>
+<section class="panel" id="client-tasks" hidden>
+<h3>Zadania tego klienta</h3><div id="client-task-list" class="task-list"></div>
+</section>
+<form id="contact-form">
+<h3 id="contact-heading">Nowy kontakt</h3>
+<div class="grid">
+<label><span>Data i godzina (Polska)</span><input id="when" type="datetime-local" required></label>
+<label><span>Kanał</span><select id="channel"><option>Telefon</option><option>Czat</option><option>Inny</option><option>Wizyta</option></select></label>
+</div>
+<fieldset><legend>Wynik kontaktu</legend><select id="outcome" hidden></select><div id="outcome-options" class="outcome-options"></div></fieldset>
+<label id="follow-up-field" hidden><span>Termin ponownego telefonu</span><input id="follow-up" type="date" disabled></label>
+<label id="visit-store-field" hidden><span>Sklep wizyty (opcjonalnie)</span><select id="visit-store"></select></label>
+<label><span>Temat (opcjonalnie)</span><input id="contact-subject" maxlength="140"></label>
+<label><span>Notatka</span><textarea id="note" rows="3" placeholder="O co zapytałeś i co ustaliliście?"></textarea></label>
+<fieldset id="task-options"><legend>Zadania po kontakcie</legend>
+<label id="courier-pickup-field" hidden><span>Data odbioru formularzy przez kuriera</span><input id="courier-pickup" type="date" disabled></label>
+<p id="courier-office-date" class="muted" hidden></p>
+<label id="card-quantity-field" hidden><span>Liczba kart z formularzami</span><input id="card-quantity" type="number" min="1" step="1" inputmode="numeric" disabled></label>
+</fieldset>
+<label><span>Termin zadań (opcjonalnie)</span><input id="due" type="date"></label>
+<button class="primary" type="submit">Zapisz kontakt</button>
+</form>
+<section class="history"><h3>Historia kontaktów</h3><div id="history"></div></section>
+</div>
+</section>
+</section>
+<section class="panel" id="report-view" hidden>
+<h2>Raport kontaktów</h2>
+<div class="grid">
+<label><span>Od</span><input id="from" type="date"></label>
+<label><span>Do</span><input id="to" type="date"></label>
+<label><span>Pakiet</span><select id="report-package"></select></label>
+<label><span>Przedstawiciel</span><select id="report-rep"></select></label>
+</div>
+<div class="bar"><button class="primary" id="csv">Pobierz raport Excel</button></div>
+<div id="summary" class="metrics" aria-label="Obszary raportu"></div>
+<h3>Raport dla biura</h3>
+<div id="office-summary" class="metrics" aria-label="Zadania dla biura"></div>
+<details id="six-day-clients"><summary id="six-day-summary">Obdzwonieni w ostatnich 6 dniach</summary>
+<div id="six-day-details"></div>
+</details>
+<details id="missed-report">
+<summary id="missed-report-summary">Nieodebrane do ponowienia</summary>
+<div id="missed-report-details"></div>
+</details>
+<h3 id="report-area-title"></h3>
+<div id="report-rows" class="tablewrap"></div>
+</section>
+<footer>
+<p id="save-mode">Wpisy zapisują się w tej przeglądarce. Kopia zapasowa pozwala przenieść historię na inny komputer.</p>
+<div class="bar"><button id="backup">Pobierz kopię wpisów</button><button id="restore">Wczytaj kopię wpisów</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
+</footer>
+<dialog id="edit-contact-dialog" aria-labelledby="edit-contact-heading">
+<form id="edit-contact-form">
+<h2 id="edit-contact-heading">Edytuj kontakt</h2>
+<p id="edit-contact-client" class="muted"></p>
+<label><span>Data i godzina (Polska)</span><input id="edit-contact-when" type="datetime-local" required></label>
+<label><span>Temat</span><input id="edit-contact-subject" maxlength="140"></label>
+<fieldset><legend>Wynik kontaktu</legend><select id="edit-contact-outcome" hidden></select><div id="edit-contact-outcome-options" class="outcome-options"></div></fieldset>
+<label><span>Notatka</span><textarea id="edit-contact-note" rows="3"></textarea></label>
+<label id="edit-follow-up-field" hidden><span>Termin ponownego telefonu</span><input id="edit-follow-up" type="date" disabled></label>
+<p id="edit-contact-error" role="status"></p>
+<div class="bar"><button class="primary" type="submit">Zapisz zmiany</button><button type="button" id="cancel-edit-contact">Anuluj</button></div>
+</form>
+</dialog>
+<dialog id="edit-task-dialog" aria-labelledby="edit-task-heading">
+<form id="edit-task-form">
+<h2 id="edit-task-heading">Edytuj zadanie</h2>
+<p class="muted" id="edit-task-client"></p>
+<label><span>Zadanie</span><select id="edit-task-name" required></select></label>
+<label id="edit-task-quantity-field" hidden><span>Liczba kart z formularzami</span><input id="edit-task-quantity" type="number" min="1" step="1" inputmode="numeric" disabled></label>
+<label id="edit-task-due-field"><span>Termin (opcjonalnie)</span><input id="edit-task-due" type="date"></label>
+<label id="edit-courier-pickup-field" hidden><span>Data odbioru formularzy przez kuriera</span><input id="edit-courier-pickup" type="date" disabled></label>
+<p id="edit-courier-office-date" class="muted" hidden></p>
+<p id="edit-task-error" role="status"></p>
+<div class="bar"><button class="primary" type="submit">Zapisz zadanie</button><button type="button" id="cancel-edit-task">Anuluj</button></div>
+</form>
+</dialog>
+<dialog id="catalog-dialog" aria-labelledby="catalog-heading">
+<form id="catalog-form">
+<h2 id="catalog-heading">Dodaj klienta Premium+</h2>
+<label><span>Nazwa klienta</span><input id="catalog-name" maxlength="220" required></label>
+<div class="grid">
+<label><span>Ulica i numer</span><input id="catalog-street" maxlength="220"></label>
+<label><span>Kod pocztowy</span><input id="catalog-postcode" maxlength="6" placeholder="00-000" pattern="[0-9]{2}-[0-9]{3}"></label>
+<label><span>Miejscowość</span><input id="catalog-city" maxlength="100" required></label>
+</div>
+<div class="grid">
+<label><span>Telefon 1 (np. sklep)</span><input id="catalog-phone" type="tel" maxlength="100"></label>
+<label><span>Telefon 2 (opcjonalnie, np. właściciel)</span><input id="catalog-alt" type="tel" maxlength="100"></label>
+<label><span>NIP (opcjonalnie)</span><input id="catalog-nip" inputmode="numeric" maxlength="14"></label>
+</div>
+<label><span>System / terminal</span><input id="catalog-pos" maxlength="220"></label>
+<div id="catalog-route-fields">
+<div class="bar"><button id="catalog-suggest" type="button">Dopasuj trasę po adresie</button></div>
+<label><span>Trasa / dzień i miejsce w kolejności</span><select id="catalog-route" disabled></select></label>
+<label id="catalog-manual-field" hidden><input type="checkbox" id="catalog-manual"> Potwierdzam ręczny wybór trasy</label>
+<p id="catalog-route-hint" class="muted"></p>
+</div>
+<p id="catalog-error" role="status"></p>
+<div class="bar"><button type="submit" class="primary" id="catalog-save">Zapisz w module i trasówce</button><button type="button" id="catalog-cancel">Anuluj</button></div>
+</form>
+</dialog>
+</main>
+<script id="data" type="application/json">__CLIENTS__</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const clients = JSON.parse(byId('data').textContent);
+const directory = new Map(clients.map(client => [client.id, client]));
+const outcomes = ['Rozmowa kontrolna – wszystko OK','Klient zgłosił prośbę','Klient zgłosił uwagi lub problem','Nie odebrał','Skontaktowano się – inne ustalenia'];
+const shipment = 'Dosłać karty z formularzami';
+const courier = 'Wysłać kuriera po formularze';
+function isCourier(name) {
+  return [courier,'Odebrać formularze'].includes(name);
+}
+function officeDate(pickup) {
+  if (!pickup) return '';
+  const day = new Date(pickup+'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate()-1);
+  return day.toISOString().slice(0,10);
+}
+const visitOutcomes = ['Wizyta odbyta','Wizyta nieudana'];
+const taskNames = ['Oddzwonić','Wysłać kuriera po formularze',shipment];
+const legacyTaskNames = ['Odebrać formularze','Dosłać karty','Dosłać formularze z kartami'];
+function taskLabel(task) {
+  const name = ['Odebrać formularze','Wysłać kuriera po formularze'].includes(task.name)
+    ? 'Odebrać formularze kurierem' : task.name;
+  const quantity = task.quantity === undefined ? '' : ' · '+task.quantity+' szt.';
+  return name+quantity+(task.pickup ? ' · Odbiór '+task.pickup : '');
+}
+const storageKey = 'premium-plus-trasowka-v1';
+const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const normalize = text => text.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const timestamp = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',dateStyle:'short',timeStyle:'short'}).format(new Date()).replace(' ','T');
+const displayDate = value => value.replace('T',' ');
+let entries = [];
+let selected = null;
+let writable = true;
+const synchronized = document.querySelector('main').dataset.sync === 'on';
+byId('workbook-link').hidden = !synchronized;
+byId('catalog-add').hidden = !synchronized;
+let revision = -1;
+let refreshPending = false;
+let syncAvailable = true;
+const outboxPrefix = storageKey+'-outbox-';
+let lastDraft;
+let listPageScroll = 0;
+let listPanelScroll = 0;
+let currentView = 'overview';
+let contactDirty = false;
+let writesInFlight = 0;
+const pageVersion = document.querySelector('meta[name=module-version]')?.content;
+const updateStateKey = 'premium-plus-update-state';
+const stateFields = ['search','package','rep','phone-filter','queue','call-age',
+  'key-search','task-status','from','to','report-package','report-rep'];
+let cardOrigin = 'client';
+let dismissedMissed = new Set();
+let contactPending = false;
+let queueDate = '';
+let editedContact = null;
+let editedTask = null;
+const dismissedKey = storageKey+'-dismissed';
+
+function message(text) { byId('message').textContent = text; }
+function renderEntries() {
+  renderList();
+  renderHistory();
+  if (currentView === 'report') renderReport();
+  if (currentView === 'tasks') renderTasks();
+  if (currentView === 'key') renderKeyAccounts();
+}
+async function requestHistory(command) {
+  const response = await fetch('/api/history',command ? {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(command),
+    signal:AbortSignal.timeout(12000)
+  } : {signal:AbortSignal.timeout(12000)});
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+    const error = Error('Brak dostępu do wspólnej historii');
+    error.retryable = response.status >= 500 || [401,403,429].includes(response.status) || response.ok;
+    throw error;
+  }
+  const data = await response.json();
+  if (!Number.isSafeInteger(data.revision) || !Array.isArray(data.entries) || !data.entries.every(validEntry) ||
+      !Array.isArray(data.dismissed) || !data.dismissed.every(id => typeof id === 'string')) {
+    throw Error('Nieprawidłowa historia');
+  }
+  if (data.revision > revision) {
+    entries = data.entries;
+    dismissedMissed = new Set(data.dismissed);
+    revision = data.revision;
+    renderEntries();
+  }
+  syncAvailable = true;
+  showNetworkStatus();
+  byId('save-mode').textContent = 'Wspólny zapis na telefonie i komputerze. Otwórz ten sam link na obu urządzeniach.';
+  return data;
+}
+function pendingContacts() {
+  if (!synchronized) return [];
+  try {
+    return Object.keys(localStorage).filter(key => key.startsWith(outboxPrefix))
+      .map(key => JSON.parse(localStorage.getItem(key) || 'null')).filter(validEntry);
+  } catch {
+    return [];
+  }
+}
+function combinedContacts() {
+  const confirmed = new Set(entries.map(entry => entry.id));
+  return entries.concat(pendingContacts().filter(entry => !confirmed.has(entry.id)));
+}
+function isPendingContact(entry) {
+  return !entries.some(item => item.id === entry.id);
+}
+function showNetworkStatus() {
+  const label = byId('network-message');
+  const pending = pendingContacts().length;
+  label.hidden = !synchronized || (navigator.onLine && syncAvailable && pending === 0);
+  label.textContent = [
+    !navigator.onLine ? 'Brak internetu.' : !syncAvailable ? 'Brak połączenia ze wspólną historią.' : '',
+    pending ? 'Kontakty do synchronizacji: '+pending+'.' : ''
+  ].filter(Boolean).join(' ');
+}
+function queueContact(entry) {
+  localStorage.setItem(outboxPrefix+entry.id,JSON.stringify(entry));
+  showNetworkStatus();
+  return {pending:true};
+}
+async function syncPendingContacts() {
+  let confirmed = 0;
+  for (const entry of pendingContacts()) {
+    await requestHistory({operation:'add',entry});
+    localStorage.removeItem(outboxPrefix+entry.id);
+    confirmed++;
+  }
+  if (confirmed) {
+    renderEntries();
+    message('Zsynchronizowano kontakty zapisane na tym urządzeniu: '+confirmed+'.');
+  }
+}
+async function refreshHistory() {
+  if (!synchronized || refreshPending) return;
+  if (!navigator.onLine) { showNetworkStatus(); return; }
+  refreshPending = true;
+  try {
+    await requestHistory();
+    await syncPendingContacts();
+    if (queueDate !== timestamp().slice(0,10)) renderEntries();
+  } catch {
+    syncAvailable = false;
+    byId('save-mode').textContent = 'Brak połączenia ze wspólną historią. Ponowimy odczyt automatycznie.';
+  } finally {
+    refreshPending = false;
+    showNetworkStatus();
+  }
+}
+async function save(command, localChange) {
+  if (!synchronized) return store(localChange) ? {} : null;
+  writesInFlight++;
+  try {
+    if (command.operation === 'add' && !navigator.onLine) return queueContact(command.entry);
+    return await requestHistory(command);
+  } catch (error) {
+    if (command.operation === 'add' && (error.retryable || error instanceof TypeError ||
+        ['TimeoutError','AbortError'].includes(error.name))) {
+      syncAvailable = false;
+      try { return queueContact(command.entry); } catch { /* Leave the form open if storage is unavailable. */ }
+    }
+    message('Nie potwierdzono zapisu. Sprawdź połączenie i spróbuj ponownie.');
+    return null;
+  } finally {
+    writesInFlight--;
+  }
+}
+async function migrateHistory() {
+  try {
+    const local = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (!Array.isArray(local) || !local.length || !local.every(validEntry)) return;
+    if (localStorage.getItem(storageKey+'-synced') === '1') return;
+    await requestHistory({operation:'import',entries:local,dismissed:JSON.parse(localStorage.getItem(dismissedKey) || '[]')});
+    localStorage.setItem(storageKey+'-synced','1');
+    message('Dodano wcześniejsze wpisy z tej przeglądarki do wspólnej historii.');
+  } catch {
+    message('Nie udało się przenieść wcześniejszych wpisów. Odśwież stronę, aby ponowić próbę.');
+  }
+}
+function load() {
+  try {
+    entries = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (!Array.isArray(entries) || !entries.every(validEntry)) throw Error('Nieprawidłowe dane');
+    dismissedMissed = new Set(JSON.parse(localStorage.getItem(dismissedKey) || '[]'));
+  } catch {
+    writable = false;
+    entries = [];
+    message('Nie udało się odczytać zapisanych danych. Sprawdź dostęp przeglądarki do pamięci lokalnej.');
+  }
+}
+function store(change) {
+  try {
+    if (!writable) throw Error('Zapis niedostępny');
+    const current = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    const next = change(current);
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    entries = next;
+    return true;
+  } catch {
+    message('Nie udało się zapisać zmian. Sprawdź, czy przeglądarka pozwala zapisywać dane lokalnie.');
+    return false;
+  }
+}
+function validEntry(entry) {
+  return entry && typeof entry.id === 'string' && directory.has(entry.client) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(entry.when) &&
+    ['Telefon','Czat','Inny','Wizyta'].includes(entry.channel) && [...outcomes,...visitOutcomes].includes(entry.outcome) &&
+    (entry.followUp === undefined || entry.followUp === '' ||
+      (isMissed(entry) && typeof entry.followUp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.followUp))) &&
+    typeof entry.note === 'string' && (entry.subject === undefined || (typeof entry.subject === 'string' && entry.subject.length <= 140)) && typeof entry.due === 'string' &&
+    (!entry.due || /^\d{4}-\d{2}-\d{2}$/.test(entry.due)) &&
+    Array.isArray(entry.tasks) && entry.tasks.every(task => task && [...taskNames,...legacyTaskNames].includes(task.name) &&
+      (task.due === undefined || task.due === '' || (typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(task.due))) &&
+      typeof task.done === 'boolean' &&
+      (task.quantity === undefined || (task.name === shipment && Number.isSafeInteger(task.quantity) && task.quantity > 0)));
+}
+function options(id, values, placeholder) {
+  const select = byId(id);
+  if (placeholder) select.add(new Option(placeholder,''));
+  values.forEach(value => select.add(new Option(value)));
+}
+function contactSignature(entry) {
+  return JSON.stringify([storeId(entry.client),entry.when,entry.channel,entry.outcome,entry.subject || '',entry.note,entry.followUp || '',[...new Set(entry.tasks.map(task => taskDue(entry,task)).filter(Boolean))].join(' | '),
+    entry.tasks.map(task => [task.name,task.quantity,task.done,task.due,task.pickup])]);
+}
+function ordered(includePending = true) {
+  const seen = new Set();
+  return (includePending ? combinedContacts() : entries).filter(entry => !directory.get(entry.client)?.archived).reverse()
+    .sort((a,b) => b.when.localeCompare(a.when)).filter(entry => {
+      const signature = contactSignature(entry);
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      return true;
+    });
+}
+function isMissed(entry) {
+  return entry?.channel === 'Telefon' && entry.outcome === 'Nie odebrał';
+}
+function followUpDate(entry) {
+  if (!isMissed(entry)) return '';
+  const callback = entry.tasks.find(task => task.name === 'Oddzwonić' && !task.done);
+  return entry.followUp ?? (callback ? taskDue(entry,callback) : '');
+}
+function followUpLabel(entry) {
+  const date = followUpDate(entry);
+  return date ? 'Ponowny telefon: '+date : 'Termin do ustalenia';
+}
+function pendingCalls(history) {
+  const latest = new Map();
+  for (const entry of history) {
+    const id = storeId(entry.client);
+    if (entry.channel === 'Telefon' && !latest.has(id)) latest.set(id,entry);
+  }
+  return [...latest.values()].filter(isMissed).sort((a,b) =>
+    followUpDate(a).localeCompare(followUpDate(b)) || a.when.localeCompare(b.when));
+}
+function lastActionMarkup(entry) {
+  if (!entry) return '<small>Brak zapisanych akcji</small>';
+  const context = entry.subject || entry.note?.split('\n')[0] || '';
+  return '<span class="last-action"><strong>Ostatnia akcja · '+escape(entry.channel)+'</strong><span>'+
+    escape(entry.outcome)+(isPendingContact(entry) ? ' · Oczekuje na synchronizację' : '')+(context ? ' · '+escape(context.slice(0,120)) : '')+
+    '</span><small>'+escape(displayDate(entry.when))+'</small></span>';
+}
+function contactState(history) {
+  return {lastAction:history[0],lastCall:history.find(entry => entry.channel === 'Telefon')};
+}
+function elapsedDays(call, today) {
+  return (Date.parse(today) - Date.parse(call.when.slice(0,10))) / 86400000;
+}
+function contactSummary({lastAction,lastCall}) {
+  const call = lastCall ? 'Ostatni telefon: '+displayDate(lastCall.when)+' · '+lastCall.outcome : 'Jeszcze nie dzwoniłem';
+  const action = lastAction ? 'Ostatnia akcja: '+displayDate(lastAction.when)+' · '+lastAction.channel : 'Brak zapisanych akcji';
+  return [call,action];
+}
+const storeId = id => directory.get(id)?.callStoreId || id;
+const callGroups = new Map();
+for (const client of clients) {
+  const id = storeId(client.id);
+  if (!callGroups.has(id)) callGroups.set(id,[]);
+  callGroups.get(id).push(client);
+}
+const storeMembers = id => callGroups.get(storeId(id)) || [];
+function storeRoutes(id) {
+  return [...new Map(storeMembers(id).flatMap(client => (client.routes || []).map(route => [JSON.stringify(route),route]))).values()];
+}
+function numberAvailable(client) {
+  return storeMembers(client.id).some(c => [c.phone,c.alt].some(phone => dialNumbers(phone).length > 0));
+}
+function routeLabel(route) {
+  return route.rep+' · '+route.day+(route.position ? ', poz. '+route.position : '');
+}
+function renderList() {
+  const histories = Map.groupBy ? Map.groupBy(ordered(), entry => storeId(entry.client)) : ordered().reduce((map,entry) => {
+    const id = storeId(entry.client);
+    if (!map.has(id)) map.set(id,[]);
+    map.get(id).push(entry);
+    return map;
+  },new Map());
+  const query = normalize(byId('search').value.trim());
+  const pack = byId('package').value;
+  const rep = byId('rep').value;
+  const queue = byId('queue').value;
+  const phoneFilter = byId('phone-filter').value;
+  const today = timestamp().slice(0,10);
+  queueDate = today;
+  const age = Number(byId('call-age').value);
+  const states = new Map([...histories].map(([id,history]) => [id,contactState(history)]));
+  const counts = {uncalled:0,stale:0,recent:0,action:0,missed:0};
+  const overviewCounts = {uncalled:0,stale:0,missed:0};
+  const filtered = clients.filter(client => {
+    if (client.excludeCalls || client.keyPartner || client.callStoreId ||
+        (pack && !storeMembers(client.id).some(account => account.package === pack))) return false;
+    if (rep && client.rep !== rep && !storeRoutes(client.id).some(route => route.rep === rep)) return false;
+    const canDial = numberAvailable(client);
+    if (phoneFilter && canDial !== (phoneFilter === 'yes')) return false;
+    const history = histories.get(client.id) || [];
+    const {lastAction,lastCall} = states.get(client.id) || {};
+    const missed = isMissed(lastCall);
+    const stale = lastCall && !missed && elapsedDays(lastCall,today) >= age;
+    const recent = lastCall && !missed && !stale;
+    const due = !lastCall || stale || (missed && followUpDate(lastCall) <= today);
+    if (canDial && due) overviewCounts.uncalled++;
+    if (canDial && stale) overviewCounts.stale++;
+    if (missed) overviewCounts.missed++;
+    const searchText = normalize(storeMembers(client.id).flatMap(c => [c.name,c.address,c.nip,c.phone,c.alt,c.network]).join(' '));
+    const matchesFilters = query.split(/\s+/).every(word => searchText.includes(word) ||
+        (/^\d+$/.test(word) && storeMembers(client.id).some(c => [c.phone,c.alt,c.nip].some(value => value.replace(/\D/g,'').includes(word)))));
+    if (!matchesFilters) return false;
+    if (canDial && due) counts.uncalled++;
+    if (canDial && stale) counts.stale++;
+    if (canDial && recent) counts.recent++;
+    if (lastAction) counts.action++;
+    if (missed) counts.missed++;
+    switch (queue) {
+      case 'uncalled': return canDial && due;
+      case 'stale': return canDial && stale;
+      case 'recent': return canDial && recent;
+      case 'action': return Boolean(lastAction);
+      case 'new': return !lastAction;
+      case 'missed': return missed;
+      case 'tasks': return history.some(entry => entry.tasks.some(task => !task.done));
+      default: return true;
+    }
+  }).sort((a,b) => {
+    const field = queue === 'action' ? 'lastAction' : 'lastCall';
+    const aDate = states.get(a.id)?.[field]?.when || '';
+    const bDate = states.get(b.id)?.[field]?.when || '';
+    const aCall = states.get(a.id)?.lastCall;
+    const bCall = states.get(b.id)?.lastCall;
+    const dateOrder = queue === 'missed' ? followUpDate(aCall).localeCompare(followUpDate(bCall)) || aDate.localeCompare(bDate) :
+      queue === 'uncalled' ? Number(isMissed(bCall)) - Number(isMissed(aCall)) ||
+        (isMissed(aCall) && isMissed(bCall) ? followUpDate(aCall).localeCompare(followUpDate(bCall)) : 0) :
+      queue === 'stale' ? aDate.localeCompare(bDate) : ['action','recent'].includes(queue) ? bDate.localeCompare(aDate) : 0;
+    return dateOrder || a.name.localeCompare(b.name,'pl');
+  });
+  byId('call-queues').querySelectorAll('button').forEach(button => {
+    if (!button.dataset.label) button.dataset.label = button.textContent;
+    button.innerHTML = '<span>'+escape(button.dataset.label)+'</span><strong class="queue-count">'+counts[button.dataset.queue]+'</strong>';
+    button.setAttribute('aria-pressed',queue === button.dataset.queue);
+  });
+  renderOverview(overviewCounts,pack,rep,age,phoneFilter);
+  byId('count').textContent = '· ' + filtered.length;
+  byId('missed-actions').hidden = queue !== 'missed';
+  byId('list').innerHTML = filtered.map(client => {
+    const state = states.get(client.id) || {};
+    const summary = contactSummary(state);
+    const call = state.lastCall;
+    const missed = isMissed(call);
+    const stale = call && elapsedDays(call,today) >= age;
+    const status = !numberAvailable(client) ? 'Brak numeru' : missed ? 'Nie odebrał' : !call ? 'Do obdzwonienia' : stale ? 'Do ponownego kontaktu' : 'Po kontakcie';
+    const statusClass = missed ? ' missed' : stale ? ' stale' : '';
+    const place = client.routes?.[0];
+    const routeInfo = queue === 'missed' ? '<small>'+escape(client.address || client.city+' · Adres do uzupełnienia')+'</small>'
+      : place ? '<small>'+escape(routeLabel(place))+'</small>' : '';
+    const card = '<button class="card'+(selected === client.id ? ' active' : '')+'" data-client="'+client.id+'"><span class="card-top"><strong>'+
+      escape(client.name)+'</strong><span class="card-status'+statusClass+'">'+status+'</span></span><small>'+
+      escape([client.city,client.rep,client.package].filter(Boolean).join(' · '))+'</small><small>'+
+      escape(summary[0])+'</small>'+lastActionMarkup(state.lastAction)+
+      (missed ? '<small class="follow-up-date">'+escape(followUpLabel(call))+'</small>' : '')+routeInfo+'</button>';
+    return queue === 'missed' ? '<div class="missed-row">'+card+
+      '<div class="missed-tools">'+navigationLink(client)+
+      (isPendingContact(call) ? '' : '<button type="button" data-edit-contact="'+escape(call.id)+'">Termin / edytuj</button>')+'</div></div>' : card;
+  }).join('') || '<p class="muted">Brak klientów pasujących do filtrów.</p>';
+}
+function navigationLink(client) {
+  if (!client.address) return '';
+  const url = new URL('https://www.google.com/maps/dir/');
+  url.searchParams.set('api','1');
+  url.searchParams.set('destination',client.address);
+  return '<a class="nav-link" href="'+escape(url.href)+'" target="_blank" rel="noopener">Nawiguj</a>';
+}
+function renderOverview(counts,pack,rep,age,phoneFilter) {
+  byId('overview-scope').textContent = (pack || 'Wszystkie pakiety')+' · '+(rep || 'Wszyscy przedstawiciele')+
+    ' · Próg ponownego telefonu: '+age+' dni'+
+    (phoneFilter ? ' · '+byId('phone-filter').selectedOptions[0].textContent : '');
+  document.querySelectorAll('[data-overview-queue]').forEach(button => {
+    button.querySelector('strong').textContent = counts[button.dataset.overviewQueue];
+  });
+  const activity = ordered().filter(entry => {
+    const client = directory.get(entry.client);
+    return (!pack || client.package === pack) && (!rep || client.rep === rep);
+  });
+  byId('overview-tasks').querySelector('strong').textContent = ordered().reduce((total,entry) =>
+    total+entry.tasks.filter(task => !task.done).length,0);
+  byId('overview-activity').innerHTML = activity.slice(0,5).map(entry => {
+    const client = directory.get(entry.client);
+    const address = client.address || [client.city,'Adres do uzupełnienia'].filter(Boolean).join(' · ');
+    return '<div class="activity-row"><button type="button" data-client="'+client.id+'">'+escape(client.name)+
+      '<small>'+escape(address)+'</small></button>'+
+      '<span>'+escape(entry.subject ? entry.subject+' · '+entry.outcome : entry.outcome)+'<small>'+escape(displayDate(entry.when)+' · '+entry.channel)+'</small></span></div>';
+  }).join('') || '<p class="muted">Brak zapisanych kontaktów dla wybranego pakietu i przedstawiciela.</p>';
+}
+const taskDue = (entry,task) => task.due ?? entry.due;
+function taskRows(history,status) {
+  return history.flatMap(entry => entry.tasks.map((task,index) => ({entry,task,index})))
+    .filter(({task}) => status === 'all' || task.done === (status === 'done'))
+    .sort((a,b) => (taskDue(a.entry,a.task) || '9999').localeCompare(taskDue(b.entry,b.task) || '9999'));
+}
+function taskItem({entry,task,index},today) {
+  const deadline = taskDue(entry,task);
+  const due = deadline ? (task.pickup ? 'Zlecić kuriera '+deadline : 'Termin '+deadline)+(!task.done && deadline < today ? ' · Po terminie' : '') : 'Bez terminu';
+  const reference = ' data-entry="'+escape(entry.id)+'" data-task="'+index+'"';
+  const pending = isPendingContact(entry);
+  const client = directory.get(entry.client);
+  const phone = task.name === 'Oddzwonić' ? contactNumbers(client)[0] : '';
+  return '<div class="task-row"><div><label><input type="checkbox"'+reference+
+    (task.done?' checked':'')+(pending?' disabled':'')+'><strong>'+escape(taskLabel(task))+'</strong></label><small>'+
+    escape(due+(pending?' · Oczekuje na synchronizację':''))+'</small></div>'+
+    '<div class="bar">'+(phone && !task.done ? phoneLink(phone,client,'Oddzwoń') : '')+
+    (pending ? '' : '<button type="button" data-edit-task'+reference+'>Edytuj</button>'+
+    '<button type="button" data-delete-task'+reference+'>Usuń</button>')+'</div></div>';
+}
+function renderTasks() {
+  const rows = taskRows(ordered(),byId('task-status').value);
+  const clientsWithTasks = new Map();
+  for (const row of rows) {
+    const id = keyByClient.get(row.entry.client)?.[0].id || storeId(row.entry.client);
+    if (!clientsWithTasks.has(id)) clientsWithTasks.set(id,[]);
+    clientsWithTasks.get(id).push(row);
+  }
+  const today = timestamp().slice(0,10);
+  byId('tasks-count').textContent = '· Klienci: '+clientsWithTasks.size;
+  byId('tasks-list').innerHTML = [...clientsWithTasks].map(([id,tasks]) => {
+    const client = directory.get(id);
+    return '<section class="panel"><h3><button type="button" data-client="'+id+'">'+escape(client.name)+'</button></h3>'+
+      '<p class="muted">'+escape(client.address || client.city)+'</p><div class="task-list">'+
+      tasks.map(row => taskItem(row,today)).join('')+'</div></section>';
+  }).join('') || '<p class="muted">Brak klientów z zadaniami w tym widoku.</p>';
+}
+const keyAccounts = new Map();
+for (const client of clients) {
+  if (!client.keyPartner) continue;
+  const key = JSON.stringify([client.keyPartner,normalize(client.city),normalize(client.address)]);
+  if (!keyAccounts.has(key)) keyAccounts.set(key,[]);
+  keyAccounts.get(key).push(client);
+}
+const keyByClient = new Map([...keyAccounts.values()].flatMap(accounts => accounts.map(client => [client.id,accounts])));
+const keyPartners = new Map();
+for (const accounts of keyAccounts.values()) {
+  const name = accounts[0].keyPartner;
+  if (!keyPartners.has(name)) keyPartners.set(name,[]);
+  keyPartners.get(name).push(accounts);
+}
+function storeCount(locations) {
+  const count = locations.reduce((total,[client]) => total+
+    (Number(client.notes.match(/Eksport: (\d+) poz/)?.[1]) || 1),0);
+  // Appol is tracked as five locations, as specified for this partner.
+  return locations[0][0].keyPartner === 'Appol (Akpol)' ? locations.length : count;
+}
+function renderKeyAccounts() {
+  const query = normalize(byId('key-search').value.trim()).split(/\s+/);
+  const visits = ordered().filter(entry => entry.channel === 'Wizyta' && entry.outcome === 'Wizyta odbyta');
+  byId('key-list').innerHTML = [...keyPartners].sort(([a],[b]) => a.localeCompare(b,'pl'))
+    .filter(([name,locations]) => {
+      const search = normalize([name,...locations.map(([client]) => client.city)].join(' '));
+      return query.every(word => search.includes(word));
+    })
+    .map(([name,locations]) => {
+      const accounts = locations.flat();
+      const lastVisit = visits.find(entry => accounts.some(client => client.id === entry.client));
+      return '<button class="card" type="button" data-client="'+accounts[0].id+'"><strong>'+escape(name)+
+        '</strong><small>Sklepy: '+storeCount(locations)+'</small><small>'+
+        (lastVisit ? 'Ostatnia wizyta: '+escape(displayDate(lastVisit.when)) : 'Brak zapisanej wizyty')+'</small></button>';
+    }).join('') || '<p class="muted">Brak pasujących kluczowych klientów.</p>';
+}
+function partnerLocations(client) {
+  return client?.keyPartner && cardOrigin === 'key' ? keyPartners.get(client.keyPartner) : null;
+}
+function dialNumbers(phone) {
+  return [...phone.matchAll(/(?:\+|00)?\d(?:[ ()-]*\d){8,14}/g)].flatMap(match => {
+    const number = match[0].replace(/[^\d+]/g,'').replace(/^00/,'+');
+    if (/^\+[1-9]\d{8,14}$/.test(number)) return [number];
+    if (/^48\d{9}$/.test(number)) return ['+'+number];
+    if (/^0\d{9}$/.test(number)) return ['+48'+number.slice(1)];
+    return /^\d{9}$/.test(number) ? ['+48'+number] : [];
+  });
+}
+function contactNumbers(client) {
+  return [...new Set(storeMembers(client.id).flatMap(c => [c.phone,c.alt]).flatMap(dialNumbers))];
+}
+function phoneLink(number,client,action='Zadzwoń') {
+  return '<a class="call" href="tel:'+number+'" aria-label="'+
+    escape(action+' do '+client.name+', '+number)+'">'+
+    escape(action === 'Oddzwoń' ? action+' do '+client.name : action+' · '+number)+'</a>';
+}
+function showClientList() {
+  if (selected === null) return;
+  const previous = selected;
+  selected = null;
+  byId('client-view').classList.remove('show-client');
+  byId('back-to-list').hidden = true;
+  byId('record').hidden = true;
+  byId('empty').hidden = false;
+  renderList();
+  byId('list').scrollTop = listPanelScroll;
+  window.scrollTo(0,listPageScroll);
+  const target = byId('list').querySelector('[data-client="'+previous+'"]') || byId('call-queues').querySelector('[aria-pressed="true"]') || byId('search');
+  target.focus({preventScroll:true});
+}
+function returnToList() {
+  if (history.state?.premiumClient) history.back();
+  else closeCard();
+}
+function closeCard() {
+  const origin = cardOrigin;
+  showClientList();
+  view(origin);
+}
+function representativeUrl(rep,day) {
+  const params = new URLSearchParams({przedstawiciel:rep});
+  if (day) params.set('trasa',day);
+  return '/?'+params.toString();
+}
+function clientAddressBlock(client) {
+  if (!client.address) {
+    return '<section class="client-box"><h3>Adres sklepu</h3><p class="muted">'+
+      escape([client.city,'Adres do uzupełnienia'].filter(Boolean).join(' · '))+'</p></section>';
+  }
+  const split = client.address.match(/^(.*?)(?:,\s*|\s+)(\d{2}-\d{3}\s+.+)$/);
+  const street = split?.[1] || client.address;
+  const locality = split?.[2];
+  return '<section class="client-box"><h3>Adres sklepu</h3><address class="store-address">'+
+    '<strong>'+escape(street)+'</strong>'+(locality ? '<span>'+escape(locality)+'</span>' : '')+
+    '</address><div class="client-address-actions">'+navigationLink(client)+'</div></section>';
+}
+function clientRepresentativeBlock(client) {
+  const rep = client.rep;
+  return '<section class="client-box"><h3>Przedstawiciel</h3><a href="'+
+    escape(representativeUrl(rep))+'">'+escape(rep)+'</a></section>';
+}
+function openClient(id) {
+  const client = directory.get(id);
+  if (!client || client.archived) return;
+  if (selected === null) {
+    listPageScroll = window.scrollY;
+    listPanelScroll = byId('list').scrollTop;
+  }
+  selected = id;
+  byId('back-to-list').hidden = false;
+  byId('back-to-list').textContent = {
+    overview:'← Wróć do pulpitu',key:'← Wróć do kluczowych klientów',tasks:'← Wróć do zadań',report:'← Wróć do raportu'
+  }[cardOrigin] || '← Wróć do listy klientów';
+  byId('record').hidden = false;
+  byId('empty').hidden = true;
+  byId('client-name').textContent = client.keyPartner || client.name;
+  const partner = partnerLocations(client);
+  byId('catalog-card-actions').hidden = !synchronized || Boolean(partner);
+  const store = byId('visit-store');
+  store.replaceChildren(new Option('Cały partner',''));
+  if (partner) {
+    const locations = partner.slice().sort((a,b) => a[0].city.localeCompare(b[0].city,'pl'));
+    const locationLabel = account => [account.city,account.address].filter(Boolean).join(' · ');
+    locations.forEach(([account]) => store.add(new Option(locationLabel(account),String(account.id))));
+    byId('client-info').innerHTML = '<div class="tag">Premium+</div><p>Sklepy: '+storeCount(partner)+
+      '</p><details><summary>Pokaż lokalizacje</summary><ul>'+
+      locations.map(([account]) => '<li>'+escape(locationLabel(account))+
+        (synchronized ? ' · <a href="/?klient='+account.id+'">Otwórz sklep</a>' : '')+'</li>').join('')+'</ul></details>';
+  } else {
+    const details = [['NIP',client.nip],['Sieć',client.network],['Częstotliwość kontaktu',client.frequency],
+      ['System / terminal',client.pos],['Status aplikacji',client.app],['Uwagi',client.notes]];
+    const phones = contactNumbers(client);
+    byId('client-info').innerHTML = (phones.length ? '<p class="call-recipient">Telefon do: '+escape(client.name)+'</p>' : '')+
+      '<div id="call-links" class="bar">'+
+      (phones.map(number => phoneLink(number,client)).join('') || '<span class="muted">Brak numeru do połączenia</span>')+'</div>'+
+      '<div class="tag">'+escape(client.package)+'</div><div class="client-meta">'+
+      clientAddressBlock(client)+clientRepresentativeBlock(client)+'</div>'+
+      '<dl class="client-facts">'+details.filter(([,value]) => value).map(([label,value]) =>
+        '<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl>';
+  }
+  byId('client-view').classList.add('show-client');
+  resetContactForm();
+  renderHistory();
+  renderList();
+  if (matchMedia('(max-width:740px)').matches) window.scrollTo(0,0);
+  byId('client-name').focus({preventScroll:true});
+}
+function renderHistory() {
+  const related = partnerLocations(directory.get(selected))?.flat() || keyByClient.get(selected) || storeMembers(selected);
+  const ids = new Set(related.map(client => client.id));
+  ids.add(selected);
+  const history = ordered().filter(entry => ids.has(entry.client));
+  const openTasks = taskRows(history,'open');
+  byId('client-tasks').hidden = openTasks.length === 0;
+  const today = timestamp().slice(0,10);
+  byId('client-task-list').innerHTML = openTasks.map(row => taskItem(row,today)).join('');
+  const state = contactState(history);
+  const isKey = directory.get(selected)?.keyPartner;
+  byId('contact-heading').textContent = isKey ? 'Zapisz wizytę' : state.lastAction ? 'Ponowny kontakt' : 'Nowy kontakt';
+  const visit = history.find(entry => entry.channel === 'Wizyta' && entry.outcome === 'Wizyta odbyta');
+  byId('client-activity').textContent = isKey ?
+    (visit ? 'Ostatnia wizyta: '+displayDate(visit.when) : 'Brak zapisanej wizyty') : contactSummary(state).join(' | ');
+  byId('history').innerHTML = history.map(entry =>
+    '<article class="entry"><small>'+escape(displayDate(entry.when)+' · '+entry.channel)+'</small><br><strong>'+escape(entry.outcome)+'</strong>'+
+    (entry.subject ? '<p><strong>'+escape(entry.subject)+'</strong></p>' : '')+
+    (entry.note ? '<p class="note">'+escape(entry.note)+'</p>' : '')+
+    (isPendingContact(entry) ? '<small>Oczekuje na synchronizację</small>' : '')+
+    (entry.id === state.lastCall?.id && isMissed(entry) ? '<p class="follow-up-date">'+escape(followUpLabel(entry))+
+      (isPendingContact(entry) ? '' : ' <button type="button" data-edit-contact="'+escape(entry.id)+'">Termin / edytuj</button>')+'</p>' : '')+
+    entry.tasks.map((task,index) => taskItem({entry,task,index},today)).join('')+
+    '</article>').join('') || '<p class="muted">Brak zapisanych kontaktów.</p>';
+}
+function reportScope() {
+  const pack = byId('report-package').value;
+  const rep = byId('report-rep').value;
+  return ordered(false).filter(entry => {
+    const client = directory.get(entry.client);
+    if (client.excludeCalls && entry.channel === 'Telefon') return false;
+    return (!pack || storeMembers(client.id).some(c => c.package === pack)) &&
+      (!rep || client.rep === rep || storeRoutes(client.id).some(route => route.rep === rep));
+  });
+}
+function reportEntries() {
+  const from = byId('from').value;
+  const to = byId('to').value;
+  return reportScope().filter(entry => {
+    const date = entry.when.slice(0,10);
+    return (!from || date >= from) && (!to || date <= to);
+  });
+}
+function renderSixDaySummary() {
+  const today = timestamp().slice(0,10);
+  const start = new Date(today+'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate()-5);
+  const from = start.toISOString().slice(0,10);
+  const calls = new Map();
+  const answered = new Set();
+  for (const entry of reportScope()) {
+    const day = entry.when.slice(0,10);
+    if (entry.channel !== 'Telefon' || day < from || day > today) continue;
+    const id = storeId(entry.client);
+    if (!calls.has(id)) calls.set(id,entry);
+    if (entry.outcome !== 'Nie odebrał') answered.add(id);
+  }
+  byId('six-day-summary').textContent = 'Ostatnie 6 dni: '+calls.size+' klientów z próbą telefonu, '+answered.size+' z odbytą rozmową';
+  byId('six-day-details').innerHTML = '<p class="muted">'+escape(from+' – '+today)+
+    ' · Podsumowanie obejmuje wybrany pakiet i przedstawiciela.</p>'+
+    ([...calls].map(([id,entry]) => {
+      const client = directory.get(id);
+      return '<div class="entry"><strong>'+escape(client.name)+'</strong><br><small>'+
+        escape([client.address || client.city,displayDate(entry.when),entry.outcome].join(' · '))+'</small></div>';
+    }).join('') || '<p>Brak prób telefonu w tym okresie.</p>');
+}
+let reportArea = 'all';
+const reportAreas = [
+  ['all','Wpisy',() => true],
+  ['clients','Klienci',() => true,rows => new Set(rows.map(entry => storeId(entry.client))).size],
+  ['calls','Próby telefoniczne',entry => entry.channel === 'Telefon'],
+  ['visits','Wizyty odbyte',entry => entry.channel === 'Wizyta' && entry.outcome === 'Wizyta odbyta'],
+  ['missed','Nie odebrał',entry => entry.outcome === 'Nie odebrał'],
+  ['requests','Prośby i problemy',entry => outcomes.slice(1,3).includes(entry.outcome)],
+  ['tasks','Otwarte zadania',entry => entry.tasks.some(task => !task.done),
+    rows => rows.reduce((count,entry) => count + entry.tasks.filter(task => !task.done).length,0)]
+];
+const officeAreas = [['office','Wysyłka kart i odbiór formularzy']];
+function officeTasks(entries) {
+  return entries.flatMap(entry => entry.tasks
+    .filter(task => !task.done && (isCourier(task.name) ||
+      [shipment,'Dosłać formularze z kartami','Dosłać karty'].includes(task.name)))
+    .map(task => ({entry,task})));
+}
+byId('report-view').addEventListener('click',event => {
+  const button = event.target.closest('[data-report-area]');
+  if (!button) return;
+  reportArea = button.dataset.reportArea;
+  renderReport();
+  byId('report-view').querySelector('[data-report-area="'+reportArea+'"]').focus();
+});
+function renderReport() {
+  renderSixDaySummary();
+  const missed = pendingCalls(reportScope()).filter(entry => !directory.get(entry.client).keyPartner);
+  byId('missed-report-summary').textContent = 'Nieodebrane do ponowienia: '+missed.length;
+  byId('missed-report-details').innerHTML = '<p class="muted">Ostatnia próba każdego klienta, według wybranego pakietu i przedstawiciela.</p>'+
+    (missed.map(entry => {
+      const client = directory.get(entry.client);
+      return '<div class="entry"><strong>'+escape(client.name)+'</strong> · '+escape(client.address || client.city)+
+        '<small>'+escape(followUpLabel(entry))+'</small> <button type="button" data-edit-contact="'+escape(entry.id)+
+        '">Termin / edytuj</button></div>';
+    }).join('') || '<p>Brak otwartych nieodebranych połączeń.</p>');
+  const all = reportEntries();
+  const metrics = reportAreas.map(([key,label,match,count]) => {
+    const subset = all.filter(match);
+    return [key,label,count ? count(subset) : subset.length];
+  });
+  const office = officeAreas.map(([key,label]) => [key,label,officeTasks(all).length]);
+  const metricButtons = items => items.map(([key,label,count]) =>
+    '<button type="button" class="metric" data-report-area="'+key+'" aria-pressed="'+
+    (reportArea === key)+'"><b>'+count+'</b>'+label+'</button>').join('');
+  byId('summary').innerHTML = metricButtons(metrics);
+  byId('office-summary').innerHTML = metricButtons(office);
+  const officeArea = office.find(([key]) => key === reportArea);
+  byId('report-area-title').textContent = (officeArea || metrics.find(([key]) => key === reportArea))[1];
+  byId('csv').textContent = reportArea === 'all' ? 'Pobierz raport Excel' : 'Pobierz wybrany obszar w Excelu';
+  if (officeArea) {
+    const tasks = officeTasks(all);
+    byId('csv').disabled = !tasks.length;
+    byId('report-rows').innerHTML = tasks.length ? '<div class="office-report">'+tasks.map(({entry,task}) => {
+      const client = directory.get(entry.client);
+      const dates = task.pickup ? ['Data odbioru: '+task.pickup,'Biuro zleca kuriera: '+task.due] :
+        [taskDue(entry,task) ? 'Termin: '+taskDue(entry,task) : 'Termin do ustalenia'];
+      return '<article class="entry"><button type="button" data-client="'+client.id+'">'+escape(client.name)+'</button><p>'+
+        escape(client.address || client.city)+'<br>NIP: '+escape(client.nip || 'Brak w kartotece')+'</p><strong>'+escape(taskLabel({...task,pickup:undefined}))+'</strong><p>'+
+        escape(dates.join(' · '))+'</p>'+([entry.subject,entry.note].filter(Boolean).map(text => '<p>'+escape(text)+'</p>').join(''))+
+        '<button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj kontakt</button></article>';
+    }).join('')+'</div>' : '<p class="muted">Brak otwartych zadań w tym obszarze.</p>';
+    return;
+  }
+  const rows = all.filter(reportAreas.find(([key]) => key === reportArea)[2]);
+  byId('csv').disabled = !rows.length;
+  byId('report-rows').innerHTML = rows.length ? '<table><thead><tr><th>Data</th><th>Klient</th><th>Kanał i wynik</th><th>Ponowny telefon</th><th>Notatka</th><th>Zadania</th><th>Akcje</th></tr></thead><tbody>'+
+    rows.map(entry => {
+      const client = directory.get(entry.client);
+      return '<tr><td>'+escape(displayDate(entry.when))+'</td><td><button data-client="'+client.id+'">'+escape(client.name)+'</button><br><small>'+escape([client.address || client.city,client.rep].filter(Boolean).join(' · '))+'</small></td><td data-label="Kanał i wynik">'+
+        escape(entry.channel+' · '+entry.outcome)+'</td><td data-label="Ponowny telefon">'+escape(followUpDate(entry) ||
+          (missed.some(call => call.id === entry.id) ? 'Termin do ustalenia' : ''))+'</td><td class="note" data-label="Notatka">'+escape([entry.subject,entry.note].filter(Boolean).join('\n'))+'</td><td data-label="Zadania">'+
+        entry.tasks.map(task => {
+          const due = taskDue(entry,task);
+          return escape(taskLabel(task)+' · '+(task.done?'wykonane':'otwarte')+(due?(task.pickup?' · Zlecić kuriera ':' · Termin ')+due:''));
+        }).join('<br>')+'</td><td><button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj</button></td></tr>';
+    }).join('')+'</tbody></table>' : '<p class="muted">Brak wpisów w wybranym zakresie.</p>';
+}
+function view(name) {
+  currentView = name;
+  document.querySelectorAll('button[data-view]').forEach(button => {
+    const active = name === button.dataset.view;
+    button.setAttribute('aria-pressed',active);
+    byId(button.dataset.view+'-view').hidden = !active;
+  });
+  if (name === 'report') renderReport();
+  if (name === 'tasks') renderTasks();
+  if (name === 'key') renderKeyAccounts();
+}
+function switchView(name) {
+  if (selected !== null) {
+    if (history.state?.premiumClient) history.replaceState(null,'');
+    showClientList();
+  }
+  view(name);
+}
+function download(name,content,type) {
+  const anchor = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([content],{type}));
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url),2000);
+}
+options('package',[...new Set(clients.map(c => c.package))].sort(),'Wszystkie');
+options('report-package',[...new Set(clients.map(c => c.package))].sort(),'Wszystkie');
+options('rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
+options('report-rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
+updateContactOutcomes();
+byId('package').value = 'Premium+';
+byId('card-quantity-field').insertAdjacentHTML('beforebegin',taskNames.map((name,index) =>
+  '<label><input type="checkbox" name="task" value="'+index+'"> '+escape(taskLabel({name}))+'</label>').join(''));
+const shipmentCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(shipment)+'"]');
+const courierCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(courier)+'"]');
+function updateCourierField(prefix,enabled) {
+  const pickup = byId(prefix+'courier-pickup');
+  byId(prefix+'courier-pickup-field').hidden = !enabled;
+  pickup.disabled = !enabled;
+  const office = byId(prefix+'courier-office-date');
+  office.hidden = !enabled || !pickup.value;
+  office.textContent = office.hidden ? '' : 'Biuro zleca kuriera: '+officeDate(pickup.value);
+}
+const showCourier = () => updateCourierField('',courierCheckbox.checked);
+courierCheckbox.addEventListener('change',showCourier);
+byId('courier-pickup').addEventListener('input',showCourier);
+byId('edit-courier-pickup').addEventListener('input',() => updateCourierField('edit-',isCourier(byId('edit-task-name').value)));
+function updateQuantityField() {
+  const enabled = shipmentCheckbox.checked;
+  byId('card-quantity-field').hidden = !enabled;
+  byId('card-quantity').disabled = !enabled;
+  byId('card-quantity').required = enabled;
+}
+function updateFollowUpField(channel,outcome,prefix='') {
+  const show = channel === 'Telefon' && outcome === 'Nie odebrał';
+  byId(prefix+'follow-up-field').hidden = !show;
+  byId(prefix+'follow-up').disabled = !show;
+}
+function renderOutcomeOptions(id, phone) {
+  const select = byId(id);
+  const choices = [...select.options].filter(option => option.value).map(option => {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = id + '-choice';
+    radio.value = option.value;
+    radio.required = true;
+    radio.checked = option.value === select.value;
+    radio.addEventListener('change', () => {
+      select.value = radio.value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+    label.append(radio,document.createTextNode(
+      phone && option.value === outcomes[0] ? 'Odebrał – wszystko OK' : option.text));
+    return label;
+  });
+  byId(id+'-options').replaceChildren(...choices);
+}
+function updateContactOutcomes() {
+  const visit = byId('channel').value === 'Wizyta';
+  const outcome = byId('outcome');
+  byId('visit-store-field').hidden = !visit || !partnerLocations(directory.get(selected));
+  outcome.replaceChildren();
+  options('outcome',visit ? visitOutcomes : outcomes,visit ? '' : 'Wybierz wynik');
+  renderOutcomeOptions('outcome',byId('channel').value === 'Telefon');
+  updateFollowUpField(byId('channel').value,outcome.value);
+  const recipient = directory.get(selected);
+  byId('note').placeholder = visit ? 'Co zrobiłeś podczas wizyty?' :
+    recipient ? 'Notatka o kontakcie: '+(recipient.keyPartner || recipient.name) : 'O co zapytałeś i co ustaliliście?';
+  byId('contact-form').querySelector('button[type=submit]').textContent = visit ? 'Zapisz wizytę' : 'Zapisz kontakt';
+}
+function resetContactForm() {
+  contactDirty = false;
+  byId('contact-form').reset();
+  byId('visit-store').value = '';
+  if (directory.get(selected)?.keyPartner) byId('channel').value = 'Wizyta';
+  updateContactOutcomes();
+  byId('when').value = timestamp();
+  updateQuantityField();
+  showCourier();
+}
+byId('channel').addEventListener('change',updateContactOutcomes);
+byId('outcome').addEventListener('change',() => updateFollowUpField(byId('channel').value,byId('outcome').value));
+byId('edit-contact-outcome').addEventListener('change',() => {
+  const entry = entries.find(item => item.id === editedContact);
+  updateFollowUpField(entry?.channel,byId('edit-contact-outcome').value,'edit-');
+});
+byId('key-search').addEventListener('input',renderKeyAccounts);
+shipmentCheckbox.addEventListener('change',updateQuantityField);
+byId('call-queues').onclick = event => {
+  const button = event.target.closest('button[data-queue]');
+  if (!button) return;
+  byId('queue').value = byId('queue').value === button.dataset.queue ? '' : button.dataset.queue;
+  renderList();
+};
+if (synchronized) {
+  byId('save-mode').textContent = 'Wczytywanie wspólnej historii…';
+  refreshHistory();
+  migrateHistory();
+  setInterval(() => { if (!document.hidden) refreshHistory(); },10000);
+  document.addEventListener('visibilitychange',() => { if (!document.hidden) refreshHistory(); });
+  window.addEventListener('focus',refreshHistory);
+} else {
+  load();
+}
+renderList();
+['search','package','queue','call-age','phone-filter'].forEach(id => byId(id).addEventListener('input',renderList));
+byId('rep').addEventListener('input',renderList);
+['from','to','report-package','report-rep'].forEach(id => byId(id).addEventListener('input',renderReport));
+document.querySelectorAll('button[data-view]').forEach(button => {
+  button.onclick = () => switchView(button.dataset.view);
+});
+byId('back-to-list').onclick = returnToList;
+byId('task-status').onchange = renderTasks;
+byId('overview-tasks').onclick = () => {
+  byId('task-status').value = 'open';
+  switchView('tasks');
+};
+byId('overview-metrics').onclick = event => {
+  const button = event.target.closest('button[data-overview-queue]');
+  if (!button) return;
+  byId('search').value = '';
+  byId('queue').value = button.dataset.overviewQueue;
+  switchView('client');
+  renderList();
+};
+window.addEventListener('popstate',event => {
+  if (event.state?.premiumClient) {
+    cardOrigin = event.state.origin || 'client';
+    view('client');
+    openClient(event.state.premiumClient);
+  } else closeCard();
+});
+if (history.state?.premiumClient) {
+  cardOrigin = history.state.origin || 'client';
+  view('client');
+  openClient(history.state.premiumClient);
+} else {
+  const params = new URLSearchParams(location.search);
+  const linkedClient = Number(params.get('klient'));
+  const linkedRep = params.get('przedstawiciel');
+  if (directory.has(linkedClient) && !directory.get(linkedClient).archived) {
+    view('client');
+    openClient(linkedClient);
+  } else if (params.get('widok') === 'report') {
+    view('report');
+  } else if (linkedRep && [...byId('rep').options].some(option => option.value === linkedRep)) {
+    byId('rep').value = linkedRep;
+    renderList();
+    view('client');
+  }
+}
+document.addEventListener('click',event => {
+  const button = event.target.closest('button[data-client]');
+  if (!button) return;
+  const id = Number(button.dataset.client);
+  if (selected === null) cardOrigin = currentView;
+  if (synchronized && history.state?.premiumClient !== id) {
+    const navigate = history.state?.premiumClient ? 'replaceState' : 'pushState';
+    history[navigate]({premiumClient:id,origin:cardOrigin},'');
+  }
+  view('client');
+  openClient(id);
+});
+document.addEventListener('click',event => {
+  const button = event.target.closest('[data-edit-contact]');
+  if (button) openEditContact(button.dataset.editContact);
+});
+function openEditContact(id) {
+  const entry = entries.find(item => item.id === id);
+  if (!entry) return;
+  editedContact = id;
+  const client = directory.get(entry.client);
+  byId('edit-contact-client').textContent = [client.name,client.address || client.city].filter(Boolean).join(' · ');
+  byId('edit-contact-when').value = entry.when;
+  byId('edit-contact-subject').value = entry.subject || '';
+  byId('edit-contact-note').value = entry.note;
+  byId('edit-contact-outcome').replaceChildren(...(entry.channel === 'Wizyta' ? visitOutcomes : outcomes).map(outcome => new Option(outcome)));
+  byId('edit-contact-outcome').value = entry.outcome;
+  renderOutcomeOptions('edit-contact-outcome',entry.channel === 'Telefon');
+  byId('edit-follow-up').value = followUpDate(entry);
+  updateFollowUpField(entry.channel,entry.outcome,'edit-');
+  byId('edit-contact-error').textContent = '';
+  byId('edit-contact-dialog').showModal();
+}
+byId('cancel-edit-contact').onclick = () => byId('edit-contact-dialog').close();
+byId('edit-contact-form').onsubmit = async event => {
+  event.preventDefault();
+  const id = editedContact;
+  const button = event.currentTarget.querySelector('button[type=submit]');
+  if (!id || button.disabled) return;
+  button.disabled = true;
+  try {
+    const fields = {
+      when:byId('edit-contact-when').value, subject:byId('edit-contact-subject').value.trim(),
+      outcome:byId('edit-contact-outcome').value, note:byId('edit-contact-note').value.trim(),
+      followUp:byId('edit-follow-up').disabled ? '' : byId('edit-follow-up').value
+    };
+    const saved = await save({operation:'edit',id,fields}, current =>
+      current.map(entry => entry.id === id ? {...entry,...fields} : entry));
+    if (saved) {
+      byId('edit-contact-dialog').close();
+      renderEntries();
+      message('Zapisano zmiany kontaktu.');
+    } else {
+      byId('edit-contact-error').textContent = 'Nie zapisano zmian. Spróbuj ponownie.';
+    }
+  } finally {
+    button.disabled = false;
+  }
+};
+byId('contact-form').onsubmit = async event => {
+  event.preventDefault();
+  if (contactPending) return;
+  const tasks = [...event.target.querySelectorAll('input[name=task]:checked')].map(input => ({name:taskNames[input.value],done:false}));
+  if (shipmentCheckbox.checked) tasks.find(task => task.name === shipment).quantity = byId('card-quantity').valueAsNumber;
+  const pickup = byId('courier-pickup').value;
+  if (courierCheckbox.checked && pickup) Object.assign(tasks.find(task => isCourier(task.name)),{pickup,due:officeDate(pickup)});
+  const owner = selected;
+  const store = byId('visit-store-field').hidden ? '' : byId('visit-store').value;
+  const entry = {
+    client:store ? Number(store) : storeId(owner), when:byId('when').value, channel:byId('channel').value,
+    outcome:byId('outcome').value, followUp:byId('follow-up').disabled ? '' : byId('follow-up').value, subject:byId('contact-subject').value.trim(), note:byId('note').value.trim(), due:tasks.length ? byId('due').value : '', tasks
+  };
+  const draft = JSON.stringify(entry);
+  if (lastDraft?.content !== draft) {
+    lastDraft = {content:draft,id:crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
+  }
+  entry.id = lastDraft.id;
+  if (!validEntry(entry)) { message('Sprawdź datę, wynik kontaktu i liczbę kart.'); return; }
+  const button = event.currentTarget.querySelector('button[type=submit]');
+  contactPending = true;
+  button.disabled = true;
+  try {
+    const saved = await save({operation:'add',entry}, current =>
+      current.some(item => contactSignature(item) === contactSignature(entry)) ? current : [...current,entry]);
+    if (saved) {
+      lastDraft = undefined;
+      if (selected === owner) {
+        resetContactForm();
+        switchView('overview');
+      }
+      renderEntries();
+      const recipient = directory.get(entry.client).name;
+      message(saved.pending ? 'Zapisano na tym urządzeniu, do synchronizacji: '+recipient+'.' :
+        (entry.channel === 'Telefon' && entry.outcome === 'Nie odebrał' ? 'Zapisano próbę telefonu: '+recipient+'. '+followUpLabel(entry)+'.' :
+        entry.channel === 'Wizyta' ? 'Zapisano wizytę: '+recipient+'.' : 'Zapisano kontakt: '+recipient+'.'));
+    }
+  } finally {
+    contactPending = false;
+    button.disabled = false;
+  }
+};
+function localTaskChange(command) {
+  return current => current.map(entry => {
+    if (entry.id !== command.id) return entry;
+    const tasks = entry.tasks.slice();
+    if (command.operation === 'delete-task') tasks.splice(command.index,1);
+    else tasks[command.index] = command.operation === 'task' ?
+      {...tasks[command.index],done:command.done} : {...command.fields,done:tasks[command.index].done};
+    return {...entry,tasks,due:tasks.length ? entry.due : ''};
+  });
+}
+async function toggleTask(event) {
+  const input = event.target;
+  if (!input.matches('input[data-entry]')) return;
+  const id = input.dataset.entry;
+  const index = Number(input.dataset.task);
+  const previous = entries.find(entry => entry.id === id)?.tasks[index];
+  if (!previous) return;
+  const command = {operation:'task',id,index,previous,done:input.checked};
+  input.disabled = true;
+  if (await save(command,localTaskChange(command))) {
+    renderEntries();
+    message('Zapisano stan zadania.');
+  } else input.checked = !command.done;
+  input.disabled = false;
+}
+document.addEventListener('click',async event => {
+  const button = event.target.closest('[data-edit-task],[data-delete-task]');
+  if (!button || button.disabled) return;
+  const entry = entries.find(item => item.id === button.dataset.entry);
+  const index = Number(button.dataset.task);
+  const previous = entry?.tasks[index];
+  if (!previous) return;
+  if (button.hasAttribute('data-delete-task')) {
+    if (!window.confirm('Usunąć to zadanie klienta?')) return;
+    button.disabled = true;
+    const command = {operation:'delete-task',id:entry.id,index,previous};
+    if (await save(command,localTaskChange(command))) {
+      renderEntries();
+      message('Usunięto zadanie klienta.');
+    }
+    button.disabled = false;
+    return;
+  }
+  editedTask = {id:entry.id,index,previous};
+  byId('edit-task-client').textContent = directory.get(entry.client).name;
+  byId('edit-task-name').replaceChildren(...[...new Set([...taskNames,previous.name])]
+    .map(name => new Option(taskLabel({name}),name)));
+  byId('edit-task-name').value = previous.name;
+  byId('edit-task-due').value = taskDue(entry,previous);
+  byId('edit-courier-pickup').value = previous.pickup || '';
+  byId('edit-task-quantity').value = previous.quantity ?? '';
+  byId('edit-task-error').textContent = '';
+  updateEditQuantity();
+  byId('edit-task-dialog').showModal();
+});
+function updateEditQuantity() {
+  const show = byId('edit-task-name').value === shipment;
+  byId('edit-task-quantity-field').hidden = !show;
+  byId('edit-task-quantity').disabled = !show;
+  byId('edit-task-quantity').required = show;
+  const pickup = isCourier(byId('edit-task-name').value);
+  byId('edit-task-due-field').hidden = pickup;
+  updateCourierField('edit-',pickup);
+}
+byId('edit-task-name').onchange = updateEditQuantity;
+byId('cancel-edit-task').onclick = () => byId('edit-task-dialog').close();
+byId('edit-task-form').onsubmit = async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type=submit]');
+  if (!editedTask || button.disabled) return;
+  const fields = {name:byId('edit-task-name').value,due:byId('edit-task-due').value};
+  const pickup = byId('edit-courier-pickup').value;
+  if (isCourier(fields.name) && pickup) Object.assign(fields,{pickup,due:officeDate(pickup)});
+  if (fields.name === shipment) fields.quantity = byId('edit-task-quantity').valueAsNumber;
+  const command = {operation:'edit-task',...editedTask,fields};
+  button.disabled = true;
+  try {
+    if (await save(command,localTaskChange(command))) {
+      byId('edit-task-dialog').close();
+      renderEntries();
+      message('Zapisano zadanie klienta.');
+    } else byId('edit-task-error').textContent = 'Nie zapisano zmian. Zamknij okno i otwórz zadanie ponownie.';
+  } finally {
+    button.disabled = false;
+  }
+};
+byId('history').onchange = toggleTask;
+byId('client-task-list').onchange = toggleTask;
+byId('tasks-list').onchange = toggleTask;
+function reportTaskLabel(task) {
+  return taskLabel(task)+(task.pickup && task.due ? ' · Biuro zleca '+task.due : '');
+}
+async function downloadReport(rows,area) {
+  try {
+    const response = await fetch('/api/report.xlsx',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})
+    });
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('spreadsheetml')) {
+      throw new Error('Eksport niedostępny');
+    }
+    const workbook = await response.blob();
+    download('Raport-'+area+'-'+timestamp().slice(0,10)+'.xlsx',workbook,workbook.type);
+  } catch {
+    message('Nie udało się pobrać raportu Excel. Sprawdź połączenie i spróbuj ponownie.');
+  }
+}
+byId('csv').onclick = () => {
+  const entries = reportEntries();
+  if (officeAreas.some(([key]) => key === reportArea)) {
+    const rows = [['Klient','NIP','Adres','Telefon sklepu','Telefon dodatkowy','Przedstawiciel','Zadanie','Liczba kart','Data odbioru','Biuro zleca kuriera','Termin zadania','Temat','Notatka']];
+    officeTasks(entries).forEach(({entry,task}) => {
+      const client = directory.get(entry.client);
+      rows.push([client.name,client.nip || 'Brak w kartotece',client.address || client.city,client.phone,client.alt,client.rep,(isCourier(task.name) ? 'Odebrać formularze kurierem' : task.name),
+        task.quantity ?? '',task.pickup || '',task.pickup ? task.due : '',task.pickup ? '' : taskDue(entry,task),
+        entry.subject || '',entry.note]);
+    });
+    downloadReport(rows,'dla-biura');
+    return;
+  }
+  const rows = [['Data i godzina (Polska)','Klient','Adres','NIP','Pakiet','Teren','Przedstawiciel','Kanał','Wynik','Ponowny telefon','Temat','Notatka','Termin zadań','Zadania otwarte','Zadania wykonane','Liczba kart z formularzami']];
+  entries.filter(reportAreas.find(([key]) => key === reportArea)[2]).forEach(entry => {
+    const client = directory.get(entry.client);
+    rows.push([displayDate(entry.when),client.name,client.address,client.nip,client.package,client.region,client.rep,entry.channel,entry.outcome,followUpDate(entry),entry.subject || '',entry.note,entry.due,
+      entry.tasks.filter(task => !task.done).map(reportTaskLabel).join(' | '),
+      entry.tasks.filter(task => task.done).map(reportTaskLabel).join(' | '),
+      entry.tasks.find(task => task.name === shipment)?.quantity ?? '']);
+  });
+  downloadReport(rows,reportArea === 'all' ? 'kontaktow' : 'kontaktow-'+reportArea);
+};
+byId('backup').onclick = () => download('Kopia-kontaktow-'+timestamp().slice(0,10)+'.json',JSON.stringify({version:1,entries:combinedContacts(),dismissed:[...dismissedMissed]},null,2),'application/json');
+byId('restore').onclick = () => byId('backup-file').click();
+byId('backup-file').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const backup = JSON.parse(await file.text());
+    if (backup.version !== 1 || !Array.isArray(backup.entries) || !backup.entries.every(validEntry)) throw Error('Niezgodna kopia');
+    const dismissed = backup.dismissed || [];
+    if (!Array.isArray(dismissed) || dismissed.some(id => typeof id !== 'string')) throw Error('Niezgodna kolejka');
+    let added = 0;
+    const saved = await save({operation:'import',entries:backup.entries,dismissed}, current => {
+      const combined = new Map(current.map(entry => [entry.id,entry]));
+      backup.entries.forEach(entry => {
+        if (!combined.has(entry.id)) { combined.set(entry.id,entry); added++; }
+      });
+      return [...combined.values()];
+    });
+    if (saved) {
+      if (!synchronized && dismissed.length) {
+        const next = new Set([...dismissedMissed,...dismissed]);
+        localStorage.setItem(dismissedKey,JSON.stringify([...next]));
+        dismissedMissed = next;
+      }
+      renderEntries();
+      message('Wczytano kopię. Dodane wpisy: '+(saved.added ?? added)+'.');
+    }
+  } catch { message('Nie udało się wczytać kopii. Wybierz plik JSON pobrany z tego modułu.'); }
+};
+byId('contact-form').addEventListener('input',() => { contactDirty = true; });
+byId('contact-form').addEventListener('change',() => { contactDirty = true; });
+
+function preserveUpdateState() {
+  const state = {
+    location:location.pathname+location.search, view:currentView, selected, cardOrigin,
+    fields:Object.fromEntries(stateFields.map(id => [id,byId(id).value])),
+    scroll:window.scrollY, listScroll:byId('list').scrollTop
+  };
+  sessionStorage.setItem(updateStateKey,JSON.stringify(state));
+}
+function restoreUpdateState() {
+  try {
+    const raw = sessionStorage.getItem(updateStateKey);
+    if (!raw) return;
+    sessionStorage.removeItem(updateStateKey);
+    const state = JSON.parse(raw);
+    if (state.location !== location.pathname+location.search || !byId(state.view+'-view')) return;
+    byId('rep').value = state.fields.rep;
+    for (const id of stateFields) {
+      if (typeof state.fields[id] === 'string') byId(id).value = state.fields[id];
+    }
+    if (state.view === 'client' && directory.has(state.selected) && !directory.get(state.selected).archived) {
+      cardOrigin = state.cardOrigin;
+      view('client');
+      openClient(state.selected);
+    } else {
+      switchView(state.view);
+      renderList();
+    }
+    requestAnimationFrame(() => {
+      byId('list').scrollTop = state.listScroll;
+      window.scrollTo(0,state.scroll);
+    });
+  } catch {
+    // The module also works in browsers that do not allow session storage.
+  }
+}
+let checkingVersion = false;
+let reloadingForUpdate = false;
+async function checkModuleVersion() {
+  if (!pageVersion || document.hidden || checkingVersion || reloadingForUpdate) return;
+  checkingVersion = true;
+  try {
+    const response = await fetch('/api/version',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+    if (!response.ok) return;
+    const {version} = await response.json();
+    if (!/^[a-f0-9]{64}$/.test(version)) return;
+    const status = byId('update-message');
+    if (version === pageVersion) {
+      status.hidden = true;
+      return;
+    }
+    if ((selected !== null && contactDirty) || writesInFlight || contactPending ||
+        document.querySelector('dialog[open]')) {
+      status.textContent = 'Nowa wersja włączy się po zapisaniu lub zamknięciu formularza.';
+      status.hidden = false;
+      return;
+    }
+    try { preserveUpdateState(); } catch { /* Reload clean views even without session storage. */ }
+    reloadingForUpdate = true;
+    location.reload();
+  } catch {
+    // A disconnected device will check again when it returns to the module.
+  } finally {
+    checkingVersion = false;
+  }
+}
+if (synchronized && pageVersion) {
+  restoreUpdateState();
+  setInterval(checkModuleVersion,12000);
+  window.addEventListener('focus',checkModuleVersion);
+  window.addEventListener('online',checkModuleVersion);
+  document.addEventListener('visibilitychange',checkModuleVersion);
+  document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close',checkModuleVersion));
+  checkModuleVersion();
+}
+window.addEventListener('online',() => { showNetworkStatus(); refreshHistory(); });
+window.addEventListener('offline',showNetworkStatus);
+showNetworkStatus();
+const catalogFields = ['name','street','postcode','city','phone','alt','nip','pos'];
+const catalogNoticeKey = 'premium-plus-catalog-notice';
+let catalogEdit = null;
+let catalogOptions = [];
+let catalogLookup = 0;
+async function catalogRequest(endpoint, payload) {
+  const write = payload !== undefined && endpoint === '/api/catalog';
+  if (write) writesInFlight++;
+  try {
+    const response = await fetch(endpoint,payload === undefined ? {cache:'no-store'} : {
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+      signal:AbortSignal.timeout(20000)
+    });
+    if (!response.headers.get('Content-Type')?.includes('application/json')) {
+      throw Error('Brak dostępu do wspólnej kartoteki. Sprawdź połączenie lub zaloguj się ponownie.');
+    }
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Nie udało się potwierdzić zapisu.');
+    return result;
+  } finally {
+    if (write) writesInFlight--;
+  }
+}
+function catalogValues() {
+  return Object.fromEntries(catalogFields.map(field => [field,byId('catalog-'+field).value.trim()]));
+}
+function resetCatalogRoutes() {
+  catalogLookup++;
+  catalogOptions = [];
+  byId('catalog-route').replaceChildren(new Option('Najpierw dopasuj trasę',''));
+  byId('catalog-route').disabled = true;
+  byId('catalog-manual').checked = false;
+  byId('catalog-manual-field').hidden = true;
+  byId('catalog-route-hint').textContent = '';
+}
+function catalogRouteChanged() {
+  const route = byId('catalog-route').selectedIndex > 0 ? catalogOptions[byId('catalog-route').value] : null;
+  byId('catalog-manual').checked = false;
+  byId('catalog-manual-field').hidden = !route || route.score > 0;
+  byId('catalog-route-hint').textContent = !route ? 'Wybierz trasę, aby potwierdzić umiejscowienie sklepu.' :
+    route.score >= 2 ? 'Trasa już obejmuje tę miejscowość.' :
+    route.score === 1 ? 'Zgodny początek kodu pocztowego. Sprawdź, czy przejazd pasuje.' :
+    'Brak dopasowania miejscowości i kodu. Potwierdź wybraną trasę ręcznie.';
+}
+async function openCatalog(id) {
+  const dialog = byId('catalog-dialog');
+  if (dialog.open) return;
+  const form = byId('catalog-form');
+  form.reset();
+  catalogEdit = null;
+  resetCatalogRoutes();
+  byId('catalog-heading').textContent = id ? 'Edytuj dane sklepu' : 'Dodaj klienta Premium+';
+  byId('catalog-route-fields').hidden = Boolean(id);
+  ['street','postcode','phone','pos'].forEach(field => byId('catalog-'+field).required = !id);
+  byId('catalog-save').disabled = true;
+  byId('catalog-error').textContent = '';
+  dialog.showModal();
+  try {
+    const details = await catalogRequest('/api/catalog'+(id ? '?klient='+encodeURIComponent(id) : ''));
+    if (!dialog.open) return;
+    if (id) {
+      const current = details.client;
+      const numbers = [current.phone,current.alt].flatMap(dialNumbers);
+      const phonePattern = /^\+?[\d\s()-]+$/;
+      if (current.phone && !phonePattern.test(current.phone)) current.phone = numbers[0] || '';
+      if (current.alt && !phonePattern.test(current.alt)) current.alt = numbers.find(number =>
+        !dialNumbers(current.phone).includes(number)) || '';
+      catalogFields.forEach(field => { byId('catalog-'+field).value = current[field] || ''; });
+    }
+    catalogEdit = {id,version:details.version};
+    byId('catalog-save').disabled = false;
+  } catch (error) {
+    byId('catalog-error').textContent = error.message;
+  }
+}
+byId('catalog-cancel').onclick = () => byId('catalog-dialog').close();
+['city','postcode','street'].forEach(field => byId('catalog-'+field).addEventListener('input',resetCatalogRoutes));
+byId('catalog-route').onchange = catalogRouteChanged;
+byId('catalog-suggest').onclick = async () => {
+  if (!byId('catalog-form').reportValidity()) return;
+  resetCatalogRoutes();
+  const lookup = catalogLookup;
+  byId('catalog-suggest').disabled = true;
+  byId('catalog-error').textContent = '';
+  try {
+    const {routes} = await catalogRequest('/api/catalog/routes',catalogValues());
+    if (lookup !== catalogLookup) return;
+    catalogOptions = routes;
+    const select = byId('catalog-route');
+    select.replaceChildren(new Option('Wybierz trasę',''));
+    routes.forEach((route,index) => select.add(new Option(
+      route.rep+' · '+route.day+' · po poz. '+route.after+' ('+(route.city || 'punkt trasy')+')',String(index))));
+    select.disabled = !routes.length;
+    const nearest = routes.filter(route => route.score > 0 && route.score === routes[0].score);
+    if (nearest.length === 1) select.value = '0';
+    catalogRouteChanged();
+  } catch (error) { byId('catalog-error').textContent = error.message; }
+  finally { byId('catalog-suggest').disabled = false; }
+};
+function catalogUpdated(result,text) {
+  try { sessionStorage.setItem(catalogNoticeKey,text); } catch { /* The update remains saved. */ }
+  reloadingForUpdate = true;
+  if (result.operation === 'add') {
+    location.assign('/?klient='+result.id);
+  } else {
+    if (result.operation === 'delete') {
+      byId('search').value = '';
+      switchView('client');
+    }
+    try { preserveUpdateState(); } catch { /* Refresh the data even without session state. */ }
+    location.reload();
+  }
+}
+byId('catalog-form').onsubmit = async event => {
+  event.preventDefault();
+  const button = byId('catalog-save');
+  if (!catalogEdit || button.disabled) return;
+  const selection = byId('catalog-route').value;
+  const route = selection === '' ? null : catalogOptions[selection];
+  if (!catalogEdit.id && (!route || (route.score === 0 && !byId('catalog-manual').checked))) {
+    byId('catalog-error').textContent = 'Dopasuj i wybierz trasę, a w razie potrzeby potwierdź ją ręcznie.';
+    return;
+  }
+  button.disabled = true;
+  try {
+    const result = await catalogRequest('/api/catalog',{
+      operation:catalogEdit.id ? 'edit' : 'add',id:catalogEdit.id,version:catalogEdit.version,
+      data:catalogValues(),rep:route?.rep,day:route?.day,confirmOther:byId('catalog-manual').checked
+    });
+    byId('catalog-dialog').close();
+    catalogUpdated(result,'Zapisano sklep w module i trasówce Excel.');
+  } catch (error) {
+    byId('catalog-error').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+async function deleteCatalogStore(button) {
+  const client = directory.get(selected);
+  if (!client || partnerLocations(client)) return;
+  button.disabled = true;
+  writesInFlight++;
+  try {
+    const details = await catalogRequest('/api/catalog?klient='+client.id);
+    if (!window.confirm('Trwale usunąć sklep '+client.name+' ('+(client.address || client.city)+
+      ')? Zniknie z modułu i trasówki, wraz z historią rozmów, wizyt i zadań tego sklepu.')) return;
+    const result = await catalogRequest('/api/catalog',{operation:'delete',id:client.id,version:details.version});
+    catalogUpdated(result,'Usunięto sklep i jego historię. Trasówka Excel jest aktualna.');
+  } catch (error) {
+    message(error.message);
+  } finally {
+    writesInFlight--;
+    button.disabled = false;
+  }
+}
+document.addEventListener('click',event => {
+  const button = event.target.closest('button[data-catalog-add],button[data-catalog-edit],button[data-catalog-delete]');
+  if (!button || button.disabled) return;
+  if (button.hasAttribute('data-catalog-delete')) deleteCatalogStore(button);
+  else openCatalog(button.hasAttribute('data-catalog-edit') ? selected : null);
+});
+try {
+  const notice = sessionStorage.getItem(catalogNoticeKey);
+  if (notice) {
+    sessionStorage.removeItem(catalogNoticeKey);
+    message(notice);
+  }
+} catch { /* The notice is optional. */ }
+window.addEventListener('storage',event => {
+  if (synchronized && event.key?.startsWith(outboxPrefix)) {
+    showNetworkStatus();
+    renderEntries();
+    return;
+  }
+  if (!synchronized && (event.key === storageKey || event.key === dismissedKey || event.key === null)) {
+    load(); renderEntries();
+  }
+});
+</script>
+</html>

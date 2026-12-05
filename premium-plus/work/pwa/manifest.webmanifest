@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Kontakty Premium+",
+  "short_name": "Premium+",
+  "description": "Dzwonienie, wizyty i zadania klientów Premium+.",
+  "lang": "pl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#123a32",
+  "background_color": "#f2f6f3",
+  "icons": [
+    {"src": "/ikona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/ikona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

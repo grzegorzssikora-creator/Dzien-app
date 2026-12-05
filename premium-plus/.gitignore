@@ -1,0 +1,9 @@
+/output/
+/attachments/
+*.xlsx
+*.xls
+*.sqlite3*
+*.catalog-stage
+*.journal*
+*.next-id
+__pycache__/

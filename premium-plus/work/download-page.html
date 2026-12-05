@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pobierz trasówkę</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f2f6f3;color:#142c28;margin:0;padding:24px}
+main{max-width:530px;margin:8vh auto;background:white;border:1px solid #d6e2dc;border-radius:14px;padding:24px}
+h1{font-size:24px;margin-top:0}button,.button{font:inherit;background:#176753;color:white;border:0;border-radius:8px;padding:10px 15px;cursor:pointer;display:inline-block;text-decoration:none}input{width:100%;box-sizing:border-box;padding:8px;font:inherit;margin:5px 0 10px}button:disabled{opacity:.6}
+</style>
+<main>
+<h1>Zaktualizowana trasówka</h1>
+<p>Skoroszyt Excel z dopisanymi klientami Ryszardem Sobiechem i Krystyną Kulą.</p>
+<a class="button" id="download" href="/trasowka.xlsx" target="_blank" rel="noopener">Pobierz plik Excel</a>
+<p>Jeśli plik nie pojawia się w Pobranych, skopiuj adres i wklej go w pasku adresu Chrome, Edge lub Safari.</p>
+<label for="direct">Bezpośredni adres pliku</label>
+<input id="direct" type="url" readonly>
+<button id="copy" type="button">Kopiuj adres</button>
+<p id="status" role="status"></p>
+</main>
+<script>
+const input = document.getElementById('direct');
+input.value = new URL('/trasowka.xlsx', window.location.href).href;
+document.getElementById('copy').onclick = async () => {
+    const status = document.getElementById('status');
+    try {
+        await navigator.clipboard.writeText(input.value);
+        status.textContent = 'Adres skopiowany.';
+    } catch {
+        input.select();
+        status.textContent = 'Adres zaznaczony. Użyj polecenia Kopiuj.';
+    }
+};
+</script>
+</html>
