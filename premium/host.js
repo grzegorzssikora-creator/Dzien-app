@@ -86,7 +86,8 @@
     const palette = `
       html{color-scheme:light}
       :root{color:#22263c;background:#f4f3fa;accent-color:#5f53aa}
-      header{background:#24253c!important;color:#fff!important}
+      header{background:#24253c!important;color:#fff!important;padding-block:6px!important}
+      header h1{display:none}
       main{background:#f4f3fa}
       button[aria-pressed=true],button.primary{background:#54478f!important;color:#fff!important}
       a{color:#4b3b85}
@@ -107,12 +108,17 @@
     if (!container || container.dataset.mounted) return;
     container.dataset.mounted = 'true';
     const current = ++renderId;
-    const set = text => { if (current === renderId && container.isConnected) container.textContent = text; };
+    const set = text => {
+      if (current !== renderId || !container.isConnected) return;
+      container.classList.remove('module-ready');
+      container.textContent = text;
+    };
     const open = async () => {
       if (current !== renderId || !container.isConnected) return;
       frame = document.createElement('iframe');
       frame.title = 'Kontakty Premium Plus';
       frame.className = 'premium-panel';
+      container.classList.add('module-ready');
       container.replaceChildren(frame);
       await showFrame();
     };
