@@ -402,9 +402,13 @@ body.premium-full{overflow:hidden;padding:0}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script src="premium/host.js"></script>
+<script src="premium/host.js?v=19"></script>
 <script>
 {
+window.DzienPremium ||= {
+  mount(container) { container.textContent = 'Moduł Premium Plus nie został załadowany. Odśwież aplikację po połączeniu z internetem.'; },
+  async request() { return false; },
+};
 /* ================= DANE ================= */
 const STORAGE_KEY = 'organizacja_dnia_crm_v1';
 const S = { clients: [], visits: [], quickReminders: [], shoppingList: [], shoppingLists: [], activeShoppingListId: null, plans: [], routeStart: null, contacts: [] };
@@ -1172,11 +1176,15 @@ function updateBackBtn() { const b = $('backBtn'); if (b) b.classList.toggle('hi
 function appBack() {
   if ($('gate')) return false;
   if ($('sheet').classList.contains('on')) { ACT.close(); return true; }
+  if (UI.tab === 'premium' && window.DzienPremium.back?.()) return true;
   if (closeReport()) return true;
+  while (NAV.length && NAV[NAV.length - 1] === UI.tab) NAV.pop();
   if (NAV.length) { go(NAV.pop(), true); return true; }
   if (UI.tab !== 'today') { go('today', true); return true; }
   return false;
 }
+window.DzienPremium.swipeBack = appBack;
+window.DzienPremium.bindSwipeBack?.(document, appBack);
 /* systemowy gest „wstecz” w Androidzie: najpierw cofa w aplikacji, wychodzi dopiero z ekranu Dziś */
 try {
   history.replaceState({ dzien: 'base' }, '');
@@ -1389,7 +1397,6 @@ window.DzienPremium.visit = async clientId => {
     const response = await window.DzienPremium.fetch('/api/catalog?klient=' + encodeURIComponent(clientId));
     if (!response.ok) throw new Error('Nie udało się odczytać danych sklepu.');
     const {client} = await response.json();
-    go('today');
     sheetVisit({premiumClientId: clientId, prefill: {
       name: client.name, phone: client.phone, street: client.street, postal: client.postcode,
       city: client.city,
@@ -2939,7 +2946,7 @@ function setTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
   $('themeBtn').textContent = dark ? '☀️' : '🌙';
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  window.DzienPremium.syncTheme();
+  window.DzienPremium.syncTheme?.();
   try { localStorage.setItem('od-theme', dark ? 'dark' : 'light'); } catch (e) {}
 }
 (function initTheme() {
@@ -3005,7 +3012,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {

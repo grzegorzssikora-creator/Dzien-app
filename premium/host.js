@@ -2,6 +2,7 @@
 (() => {
   const script = document.currentScript;
   const workerUrl = new URL('worker.js', script.src);
+  workerUrl.search = new URL(script.src).search;
   let worker;
   let requestId = 0;
   let frame;
@@ -62,10 +63,39 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
+  function bindSwipeBack(doc, back) {
+    let start;
+    const windowForDocument = doc.defaultView;
+    doc.addEventListener('touchstart', event => {
+      start = undefined;
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (touch.clientX < 16 || touch.clientX > windowForDocument.innerWidth - 16) return;
+      if (event.target.closest('input, textarea, select, [contenteditable], [role="slider"]')) return;
+      for (let element = event.target; element; element = element.parentElement) {
+        const overflow = windowForDocument.getComputedStyle(element).overflowX;
+        if ((overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 2) return;
+      }
+      start = {x: touch.clientX, y: touch.clientY, time: event.timeStamp, id: touch.identifier};
+    }, {passive: true});
+    doc.addEventListener('touchcancel', () => { start = undefined; }, {passive: true});
+    doc.addEventListener('touchend', event => {
+      const first = start;
+      start = undefined;
+      if (!first || event.touches.length || event.timeStamp - first.time > 700) return;
+      const touch = Array.from(event.changedTouches).find(item => item.identifier === first.id);
+      if (!touch) return;
+      const left = first.x - touch.clientX;
+      const vertical = Math.abs(first.y - touch.clientY);
+      if (left >= 72 && vertical <= 48 && left > 2 * vertical) back();
+    }, {passive: true});
+  }
+
   function frameScript() {
     window.fetch = window.parent.DzienPremium.fetch;
     window.premiumNavigate = path => window.parent.DzienPremium.navigate(path);
     window.premiumReload = () => window.parent.DzienPremium.navigate();
+    window.parent.DzienPremium.bindSwipeBack(document, () => window.parent.DzienPremium.swipeBack());
     document.addEventListener('click', event => {
       const link = event.target.closest('a[href]');
       const path = link?.getAttribute('href') || '';
@@ -196,10 +226,15 @@
   }
 
   window.DzienPremium = {
-    mount, fetch: internalFetch, download, request, syncTheme,
+    mount, fetch: internalFetch, download, request, syncTheme, bindSwipeBack,
+    back() {
+      return !!(frame?.isConnected && frame.contentWindow.premiumInnerBack?.());
+    },
     openClient(id) {
       frameSearch = '?klient=' + encodeURIComponent(id);
-      if (frame?.isConnected) showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });
+      if (!frame?.isConnected) return;
+      if (frame.contentWindow.premiumOpenClient?.(id)) return;
+      showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });
     },
     closeReport() {
       if (frame?.isConnected) frame.contentWindow.premiumCloseReport?.();

@@ -35,7 +35,9 @@ async function storedSnapshot(files) {
 }
 
 async function asset(name) {
-  const response = await fetch(name);
+  const url = new URL(name, self.location.href);
+  url.search = self.location.search;
+  const response = await fetch(url);
   if (!response.ok) throw new Error('Nie udało się załadować modułu Premium Plus.');
   return new Uint8Array(await response.arrayBuffer());
 }
