@@ -118,26 +118,52 @@
         return;
       }
       if (!container.isConnected) return;
-      const title = document.createElement('p');
-      title.textContent = 'Wczytaj paczkę Premium Plus, aby przenieść klientów, historię rozmów i trasówkę do tej aplikacji.';
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.padding = '16px';
+      const title = document.createElement('h2');
+      title.textContent = 'Import danych na tym urządzeniu';
+      title.style.marginTop = '0';
+      const instructions = document.createElement('p');
+      instructions.textContent = 'Pobierz plik Kontakty-Premium-Plus-caly-projekt.zip na telefon. Następnie wybierz go z folderu Pobrane. Zrób to raz, bez rozpakowywania.';
       const label = document.createElement('label');
-      label.textContent = 'Wybierz paczkę ZIP';
+      label.textContent = 'Wybierz zapisany plik ZIP';
       const input = document.createElement('input');
       input.className = 'inp';
       input.type = 'file';
-      input.accept = '.zip,application/zip';
+      // Some Android providers label ZIP files application/octet-stream or
+      // application/x-zip-compressed. Check the contents after choosing.
       const status = document.createElement('p');
       status.setAttribute('role', 'status');
       label.append(input);
-      container.replaceChildren(title, label, status);
+      card.append(title, instructions, label, status);
+      container.replaceChildren(card);
+      input.addEventListener('cancel', () => {
+        status.textContent = 'Nie wybrano pliku. Poszukaj paczki ZIP w folderze Pobrane.';
+      });
       input.addEventListener('change', async () => {
         const file = input.files[0];
         if (!file) return;
-        if (file.size > 40_000_000) { status.textContent = 'Paczka jest za duża.'; return; }
-        input.disabled = true;
-        status.textContent = 'Przenoszę klientów, historię i trasówkę…';
-        try { await request({type: 'import', bytes: await file.arrayBuffer()}); await open(); }
-        catch (error) {
+        try {
+          if (file.size > 40_000_000) throw new Error('Paczka przekracza 40 MB.');
+          input.disabled = true;
+          status.textContent = 'Odczytuję plik „' + file.name + '”…';
+          const bytes = typeof file.arrayBuffer === 'function' ? await file.arrayBuffer()
+            : await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error('Android nie udostępnił pliku. Zapisz go w folderze Pobrane i wybierz ponownie.'));
+              reader.readAsArrayBuffer(file);
+            });
+          const signature = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
+          if (signature[0] !== 80 || signature[1] !== 75) {
+            throw new Error('Wybierz oryginalną paczkę ZIP. Plik Excel, APK lub rozpakowany folder nie zawiera całej historii.');
+          }
+          status.textContent = 'Przenoszę klientów, historię rozmów i trasówkę…';
+          await request({type: 'import', bytes});
+          status.textContent = 'Dane zostały wczytane. Otwieram moduł…';
+          await open();
+        } catch (error) {
           input.disabled = false;
           input.value = '';
           status.textContent = error.message;
