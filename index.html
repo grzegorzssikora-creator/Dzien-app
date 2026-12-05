@@ -369,7 +369,6 @@ details.more .inp{box-shadow:none;background:var(--soft)}
   <button data-tab="clients"><span>🏪</span>Klienci</button>
   <button class="plus" data-act="add" aria-label="Dodaj">+</button>
   <button data-tab="calendar"><span>🗓️</span>Kalendarz<i class="badge hidden" id="calBadge"></i></button>
-  <button data-tab="shopping"><span>🛒</span>Zakupy</button>
 </nav>
 
 <div class="scrim" id="scrim" data-act="close"></div>
@@ -794,8 +793,7 @@ function viewToday() {
       <button class="tile t-sun" data-tab-go="calendar"><span class="ico">⏰</span><span class="num">${overdue.length}</span><span class="lbl">zaległe</span></button>
       <button class="tile t-lilac" data-act="filter-offers"><span class="ico">📄</span><span class="num">${offers.length}</span><span class="lbl">ofert czeka na decyzję</span></button>
       <button class="tile t-sky" data-tab-go="clients"><span class="ico">🏆</span><span class="num">${orders}<small style="font-size:20px;opacity:.6">/${monthVisits.length}</small></span><span class="lbl">zamówień / wizyt w ${MONTHS_LOC[now.getMonth()]}</span></button>
-      ${(() => { const toBuy = S.shoppingList.filter(i => !i.bought).length; const dueL = S.shoppingLists.filter(l => l.due && !l.completed).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
-        return `<button class="tile t-mint wide2" data-tab-go="shopping" style="min-height:0;flex-direction:row;align-items:center;gap:14px"><span class="num" style="margin:0">${toBuy}</span><span class="lbl" style="margin:0">🛒 do kupienia${dueL ? `<br><span style="opacity:.7">${esc(dueL.name)}: ${esc(when(dueL.due))}</span>` : ''}</span></button>`; })()}
+      <a class="tile t-mint wide2" href="https://368e4b6ce0e88191a8a80e8a9a94cfad--3000--preview.chatgpt.site/" style="text-decoration:none;color:inherit"><span class="ico">📞</span><span class="lbl">Kontakty Premium Plus</span><small>Dzwonienie, historia i edycja trasówki</small></a>
     </div>
 
     <div class="sec"><span class="h">Trasa na dziś</span><button data-act="plan">+ Zaplanuj</button></div>
@@ -2038,6 +2036,7 @@ function sheetSettings() {
   F = { kind: 'settings' };
   openSheet(`${head('Ustawienia')}
   <div class="sh-body">
+    <button class="btn btn-soft" data-act="settingsshopping">🛒 Zakupy</button>
     <div class="bento" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       <div class="tile t-sky" style="min-height:100px"><span class="num" style="font-size:32px">${S.clients.length}</span><span class="lbl">klientów</span></div>
       <div class="tile t-lime" style="min-height:100px"><span class="num" style="font-size:32px">${S.visits.length}</span><span class="lbl">wizyt</span></div>
@@ -2403,6 +2402,7 @@ const Native = (() => {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
+  settingsshopping: () => { closeSheet(); go('shopping'); },
   back: () => appBack(),
   pickcontact: t => pickContact(t.dataset.target, t.dataset.name),
   close: () => { if (REC) { try { REC.abort(); } catch (e) {} REC = null; } closeSheet(); },
@@ -2788,7 +2788,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
