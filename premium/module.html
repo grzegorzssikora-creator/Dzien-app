@@ -105,6 +105,11 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 #summary .metric[aria-pressed=true],#office-summary .metric[aria-pressed=true]{border-color:var(--pp-accent);background:var(--pp-selected)}
 .office-report{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
 .office-report .entry{border:1px solid var(--dzien-line);border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.office-contact ul{margin:0;padding-inline-start:20px}
+.office-contact li+li{margin-block-start:8px}
+.office-contact li p{margin:2px 0 0}
+.office-contact button{margin-block-start:8px}
+.office-contact+.office-contact{margin-block-start:12px;padding-block-start:12px;border-top:1px solid var(--dzien-line)}
 
 @media(max-width:640px){
   #report-rows table,#report-rows tbody{display:block;width:100%}
@@ -1118,14 +1123,31 @@ function renderReport() {
   if (officeArea) {
     const tasks = officeTasks(all);
     byId('csv').disabled = !tasks.length;
-    byId('report-rows').innerHTML = tasks.length ? '<div class="office-report">'+tasks.map(({entry,task}) => {
-      const client = directory.get(entry.client);
-      const dates = task.pickup ? ['Data odbioru: '+task.pickup,'Biuro zleca kuriera: '+task.due] :
-        [taskDue(entry,task) ? 'Termin: '+taskDue(entry,task) : 'Termin do ustalenia'];
+    const stores = new Map();
+    for (const {entry,task} of tasks) {
+      const id = storeId(entry.client);
+      if (!stores.has(id)) stores.set(id,new Map());
+      const contacts = stores.get(id);
+      if (!contacts.has(entry)) contacts.set(entry,[]);
+      contacts.get(entry).push(task);
+    }
+    byId('report-rows').innerHTML = stores.size ? '<div class="office-report">'+[...stores].map(([id,contacts]) => {
+      const client = directory.get(id);
+      const groups = [...contacts].map(([entry,items]) => {
+        const list = items.map(task => {
+          const due = taskDue(entry,task);
+          const dates = task.pickup ? ['Data odbioru: '+task.pickup,'Biuro zleca kuriera: '+task.due] :
+            [due ? 'Termin: '+due : 'Termin do ustalenia'];
+          return '<li><strong>'+escape(taskLabel({...task,pickup:undefined}))+'</strong><p>'+
+            escape(dates.join(' · '))+'</p></li>';
+        }).join('');
+        const notes = [entry.subject,entry.note].filter(Boolean).map(text => '<p>'+escape(text)+'</p>').join('');
+        return '<div class="office-contact"><ul>'+list+'</ul>'+notes+
+          '<button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj kontakt</button></div>';
+      }).join('');
       return '<article class="entry"><button type="button" data-client="'+client.id+'">'+escape(client.name)+'</button><p>'+
-        'Adres sklepu: '+escape(officeAddress(client))+'<br>NIP: '+escape(client.nip || 'Brak w kartotece')+'</p><strong>'+escape(taskLabel({...task,pickup:undefined}))+'</strong><p>'+
-        escape(dates.join(' · '))+'</p>'+([entry.subject,entry.note].filter(Boolean).map(text => '<p>'+escape(text)+'</p>').join(''))+
-        '<button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj kontakt</button></article>';
+        'Adres sklepu: '+escape(officeAddress(client))+'<br>NIP: '+escape(client.nip || 'Brak w kartotece')+'</p>'+
+        groups+'</article>';
     }).join('')+'</div>' : '<p class="muted">Brak otwartych zadań w tym obszarze.</p>';
     return;
   }
