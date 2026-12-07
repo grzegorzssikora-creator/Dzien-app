@@ -404,7 +404,7 @@ html:has(body.premium-full){overscroll-behavior-x:none}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script defer src="premium/host.js?v=44" onerror="window.DzienPremium.moduleUnavailable()"></script>
+<script defer src="premium/host.js?v=45" onerror="window.DzienPremium.moduleUnavailable()"></script>
 <script>
 {
 window.DzienPremium ||= {
@@ -2377,6 +2377,39 @@ const Cloud = (() => {
   }
   const payload = () => ({ ...S, shopTemplates: shopTemplates() });
   const docRef = () => db.collection('users').doc(user.uid);
+  async function premiumConnection() {
+    await init();
+    if (!db || !user) return null;
+    const uid = user.uid;
+    const ref = db.collection('users').doc(uid).collection('premium').doc('snapshot');
+    const active = () => auth.currentUser?.uid === uid;
+    return {
+      uid, active,
+      async read() {
+        if (!active()) throw Error('Zmieniono konto Dnia.');
+        const snapshot = await ref.get({source:'server'});
+        if (!snapshot.exists) return null;
+        const {revision,digest,archive} = snapshot.data();
+        if (!Number.isSafeInteger(revision) || revision < 1 || typeof digest !== 'string' || !archive?.toUint8Array) {
+          throw Error('Kopia Premium Plus w chmurze jest nieprawidłowa.');
+        }
+        return {revision,digest,bytes:archive.toUint8Array()};
+      },
+      async write(expected, state) {
+        if (!active()) throw Error('Zmieniono konto Dnia.');
+        if (state.bytes.length > 850000) throw Error('Kartoteka przekracza limit zapisu w chmurze. Zapisz pełną kopię ZIP.');
+        return db.runTransaction(async tx => {
+          const snapshot = await tx.get(ref);
+          const revision = snapshot.exists ? snapshot.data().revision : 0;
+          if (!active() || revision !== expected) throw Error('Kartoteka w chmurze zmieniła się. Ponów synchronizację.');
+          tx.set(ref,{revision:revision+1,digest:state.digest,
+            archive:firebase.firestore.Blob.fromUint8Array(state.bytes),
+            updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+          return revision+1;
+        });
+      }
+    };
+  }
   function applyRemote(data) {
     ['clients', 'visits', 'quickReminders', 'shoppingList', 'shoppingLists', 'plans', 'contacts'].forEach(k => { S[k] = Array.isArray(data[k]) ? data[k] : []; });
     S.activeShoppingListId = data.activeShoppingListId || null;
@@ -2456,8 +2489,9 @@ const Cloud = (() => {
   async function updatePassword(pass) { if (!auth?.currentUser) throw new Error('Zaloguj się ponownie.'); await auth.currentUser.updatePassword(pass); }
   window.addEventListener('online', () => sync());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-  return { init, sync, push, changed, signIn, signOut, resetPassword, updatePassword, configured, cfg, statusHtml, get user() { return user; } };
+  return { init, sync, push, changed, signIn, signOut, premiumConnection, resetPassword, updatePassword, configured, cfg, statusHtml, get user() { return user; } };
 })();
+window.DzienPremium.account = Cloud.premiumConnection;
 function parseFirebaseConfig(text) {
   const c = {};
   String(text || '').replace(/(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId)\s*["']?\s*:\s*["']([^"']+)["']/g, (_, k, v) => { c[k] = v; });
@@ -3051,7 +3085,7 @@ if (Native.isNative) {
 }
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
