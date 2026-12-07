@@ -48,10 +48,6 @@
   }
 
   async function download(path, fallback) {
-    if (path === '/pobierz-kopie-premium') {
-      const bytes = await request({type:'export'});
-      return new File([bytes],'Kontakty-Premium-Plus-caly-projekt.zip',{type:'application/zip'});
-    }
     const response = await internalFetch(path);
     if (!response.ok) throw new Error('Nie udało się odczytać trasówki.');
     const blob = await response.blob();
@@ -133,11 +129,10 @@
       if (/^\/\?/.test(path)) {
         event.preventDefault();
         window.premiumNavigate(path);
-      } else if (path === '/pobierz-trasowke' || path === '/pobierz-kopie-premium') {
+      } else if (path === '/pobierz-trasowke') {
         event.preventDefault();
         const actions = document.getElementById('workbook-actions');
         if (actions.getAttribute('aria-busy') === 'true') return;
-        const backup = path === '/pobierz-kopie-premium';
         const status = document.getElementById('workbook-status');
         const save = document.getElementById('workbook-save');
         const share = document.getElementById('workbook-share');
@@ -146,9 +141,9 @@
         actions.setAttribute('aria-busy','true');
         actions.hidden = false;
         save.hidden = share.hidden = true;
-        status.textContent = backup ? 'Przygotowuję pełną kopię Premium Plus…' : 'Przygotowuję trasówkę Excel…';
-        save.textContent = backup ? 'Zapisz kopię ZIP' : 'Zapisz trasówkę XLSX';
-        share.textContent = backup ? 'Udostępnij kopię ZIP' : 'Udostępnij trasówkę';
+        status.textContent = 'Przygotowuję trasówkę Excel…';
+        save.textContent = 'Zapisz trasówkę XLSX';
+        share.textContent = 'Udostępnij trasówkę';
         share.onclick = null;
         const oldUrl = save.getAttribute('href');
         if (oldUrl?.startsWith('blob:')) parent.URL.revokeObjectURL(oldUrl);
@@ -184,7 +179,7 @@
               if (error.name !== 'AbortError') status.textContent = 'Nie udało się udostępnić pliku. Spróbuj przycisku „'+save.textContent+'”.';
             }
           };
-          status.textContent = backup ? 'Kopia Premium Plus gotowa do zapisania.' : 'Trasówka gotowa do zapisania.';
+          status.textContent = 'Trasówka gotowa do zapisania.';
           if (!canShare && !native && !parent.matchMedia('(pointer: coarse)').matches) save.click();
         }).catch(error => {
           status.textContent = error.message || 'Nie udało się przygotować trasówki. Spróbuj ponownie.';
@@ -257,7 +252,7 @@
         const revision = await account.write(remote?.revision || 0,state);
         await request({type:'cloud-bind',binding:bind(revision,digest)});
       } else if (bytes) {
-        showCloudStatus('Różne wersje kartoteki w chmurze i na tym urządzeniu. Zapisz lokalną kopię ZIP przed uzgodnieniem danych.');
+        showCloudStatus('Różne wersje kartoteki w chmurze i na tym urządzeniu. Dane na obu urządzeniach zostały zachowane.');
         return false;
       } else return false;
       showCloudStatus('Premium Plus jest zsynchronizowane z kontem Dnia.');

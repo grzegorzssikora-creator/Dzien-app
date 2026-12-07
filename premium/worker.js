@@ -162,12 +162,7 @@ async function handle(command) {
     return true;
   }
   if (command.type === 'import') return importProject(command.bytes);
-  if (command.type === 'export') {
-    const files = await storedSnapshot();
-    if (!files) throw new Error('Najpierw wczytaj dane Kontaktów Premium Plus.');
-    ensureDataFiles(files);
-    return fflate.zipSync(files,{level:3});
-  }
+
   await requireData();
   if (command.type === 'document') {
     const saved = runtime.FS.readFile('/premium/' + catalogFile, {encoding: 'utf8'});

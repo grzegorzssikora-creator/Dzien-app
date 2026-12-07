@@ -404,7 +404,7 @@ html:has(body.premium-full){overscroll-behavior-x:none}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script defer src="premium/host.js?v=45" onerror="window.DzienPremium.moduleUnavailable()"></script>
+<script defer src="premium/host.js?v=46" onerror="window.DzienPremium.moduleUnavailable()"></script>
 <script>
 {
 window.DzienPremium ||= {
@@ -2397,7 +2397,7 @@ const Cloud = (() => {
       },
       async write(expected, state) {
         if (!active()) throw Error('Zmieniono konto Dnia.');
-        if (state.bytes.length > 850000) throw Error('Kartoteka przekracza limit zapisu w chmurze. Zapisz pełną kopię ZIP.');
+        if (state.bytes.length > 850000) throw Error('Kartoteka przekracza limit zapisu w chmurze. Dane pozostają w tej przeglądarce.');
         return db.runTransaction(async tx => {
           const snapshot = await tx.get(ref);
           const revision = snapshot.exists ? snapshot.data().revision : 0;
@@ -3085,7 +3085,7 @@ if (Native.isNative) {
 }
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
