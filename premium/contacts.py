@@ -17,11 +17,11 @@ OUTCOMES = {
     'Skontaktowano się – inne ustalenia', 'Wizyta odbyta', 'Wizyta nieudana',
 }
 SHIPMENT = 'Dosłać karty z formularzami'
-OFFICE_ITEMS = {SHIPMENT, 'Plakat z bonami', 'Plakat 500+', 'Plakat przelicznikowy', 'Terminal', 'Tablet'}
-TASKS = OFFICE_ITEMS | {
-    CALLBACK, PROMOTION, 'Ustalić kwestię bonów', 'Odebrać formularze', 'Wysłać kuriera po formularze',
-    'Dosłać karty', 'Dosłać formularze z kartami',
+OFFICE_ITEMS = {SHIPMENT, 'Plakat z bonami', 'Plakat 500+', 'Plakat przelicznikowy', 'Terminal', 'Tablet', 'Plakat aplikacji', 'Ulotki aplikacji'}
+OFFICE_TASKS = OFFICE_ITEMS | {
+    'Odebrać formularze', 'Wysłać kuriera po formularze', 'Dosłać karty', 'Dosłać formularze z kartami',
 }
+TASKS = OFFICE_TASKS | {CALLBACK, PROMOTION, 'Ustalić kwestię bonów'}
 
 @contextmanager
 def connection():
@@ -55,7 +55,7 @@ def validate(entry, client_ids):
         or not isinstance(entry['note'], str) or len(entry['note']) > 20000
         or not isinstance(entry.get('subject', ''), str) or len(entry.get('subject', '')) > 140
         or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', entry['when'])
-        or type(entry['tasks']) is not list or len(entry['tasks']) > 10):
+        or type(entry['tasks']) is not list or len(entry['tasks']) > 12):
         raise ValueError('Nieprawidłowy wpis')
     datetime.fromisoformat(entry['when'])
     follow_up = entry.get('followUp', '')
@@ -78,6 +78,8 @@ def validate(entry, client_ids):
                 raise ValueError('Nieprawidłowy termin odbioru formularzy.')
         if task['name'] not in TASKS or type(task['done']) is not bool:
             raise ValueError('Nieprawidłowe zadanie')
+        if 'officeSent' in task and (task['name'] not in OFFICE_TASKS or type(task['officeSent']) is not bool):
+            raise ValueError('Nieprawidłowy stan zadania dla biura')
         if 'quantity' in task and (task['name'] not in OFFICE_ITEMS or type(task['quantity']) is not int
                                    or not 1 <= task['quantity'] <= 2**53-1):
             raise ValueError('Nieprawidłowa ilość do wysyłki')
@@ -155,6 +157,36 @@ def change(command, client_ids):
             if changed:
                 db.execute('UPDATE entries SET payload = ? WHERE id = ?', (json.dumps(updated),updated['id']))
             added = 0
+        elif operation == 'office-sent':
+            items = command['items']
+            if not isinstance(items, list) or not items or len(items) > 5000:
+                raise ValueError('Nieprawidłowa lista zadań dla biura')
+            updates = {}
+            changed = False
+            for item in items:
+                entry_id, index, previous = item['id'], item['index'], item['previous']
+                if type(index) is not int or index < 0:
+                    raise ValueError('Nieprawidłowe zadanie dla biura')
+                if entry_id not in updates:
+                    row = db.execute('SELECT payload FROM entries WHERE id = ?', (entry_id,)).fetchone()
+                    if not row:
+                        raise ValueError('Zadania w raporcie uległy zmianie')
+                    updates[entry_id] = json.loads(row[0])
+                task = updates[entry_id]['tasks'][index]
+                if task['name'] not in OFFICE_TASKS or task['done']:
+                    raise ValueError('Zadania w raporcie uległy zmianie')
+                sent = {**previous, 'officeSent': True}
+                if task == sent:
+                    continue
+                if task != previous:
+                    raise ValueError('Zadania w raporcie uległy zmianie')
+                updates[entry_id]['tasks'][index] = sent
+                changed = True
+            if changed:
+                for entry in updates.values():
+                    validate(entry, client_ids)
+                    db.execute('UPDATE entries SET payload = ? WHERE id = ?', (json.dumps(entry), entry['id']))
+            added = 0
         elif operation in ('task','edit-task','delete-task'):
             row = db.execute('SELECT payload FROM entries WHERE id = ?', (command['id'],)).fetchone()
             index = command['index']
@@ -179,6 +211,8 @@ def change(command, client_ids):
                         updated['pickup'] = fields['pickup']
                     if 'quantity' in fields:
                         updated['quantity'] = fields['quantity']
+                    if old.get('officeSent') and updated['name'] == old['name']:
+                        updated['officeSent'] = True
                     if 'promotion' in fields:
                         updated['promotion'] = fields['promotion']
                 entry['tasks'][index] = updated
