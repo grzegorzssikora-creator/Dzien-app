@@ -403,7 +403,7 @@ body.premium-full{overflow:hidden;padding:0}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script defer src="premium/host.js?v=24" onerror="window.DzienPremium.moduleUnavailable()"></script>
+<script defer src="premium/host.js?v=25" onerror="window.DzienPremium.moduleUnavailable()"></script>
 <script>
 {
 window.DzienPremium ||= {
@@ -1196,14 +1196,21 @@ function appBack() {
 window.DzienPremium.swipeBack = appBack;
 window.DzienPremium.bindSwipeBack?.(document, appBack);
 /* systemowy gest „wstecz” w Androidzie: najpierw cofa w aplikacji, wychodzi dopiero z ekranu Dziś */
-try {
-  history.replaceState({ dzien: 'base' }, '');
+function armDzienBack() {
+  if (history.state?.dzien === 'app' || navigator.userActivation?.hasBeenActive === false) return;
   history.pushState({ dzien: 'app' }, '');
-  window.addEventListener('popstate', () => {
-    if (appBack()) history.pushState({ dzien: 'app' }, '');
-    else if (!window.__exitWarned) { window.__exitWarned = true; history.pushState({ dzien: 'app' }, ''); toast('Wstecz jeszcze raz, aby wyjść.'); setTimeout(() => { window.__exitWarned = false; }, 2500); }
-  });
-} catch (e) {}
+}
+window.DzienPremium.armBack = armDzienBack;
+document.addEventListener('click', armDzienBack, true);
+window.addEventListener('popstate', () => {
+  if (appBack()) armDzienBack();
+  else if (!window.__exitWarned) {
+    window.__exitWarned = true;
+    armDzienBack();
+    toast('Wstecz jeszcze raz, aby wyjść.');
+    setTimeout(() => { window.__exitWarned = false; }, 2500);
+  }
+});
 
 /* ================= ARKUSZE ================= */
 function openSheet(html) { const s = $('sheet'); s.innerHTML = html; s.scrollTop = 0; s.classList.add('on'); $('scrim').classList.add('on'); setTimeout(() => [['fTarget', 'fRemPhone'], ['fContact', 'fPhone'], ['eContact', 'ePhone']].forEach(([a, b]) => { if ($(a)) attachAc(a, b); }), 0); }
@@ -3022,7 +3029,7 @@ Native.init();
 if (Native.isNative) document.documentElement.classList.add('native');
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {

@@ -107,6 +107,7 @@
     window.premiumReload = () => window.parent.DzienPremium.navigate();
     window.parent.DzienPremium.bindSwipeBack(document, () => window.parent.DzienPremium.swipeBack());
     document.addEventListener('click', event => {
+      window.parent.DzienPremium.armBack?.();
       const link = event.target.closest('a[href]');
       const path = link?.getAttribute('href') || '';
       if (/^\/\?/.test(path)) {

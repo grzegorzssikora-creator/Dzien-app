@@ -42,10 +42,10 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 .nav-link{padding:8px 10px;border:1px solid var(--dzien-line);border-radius:8px;color:var(--pp-accent)}
 @media(max-width:420px){.missed-row{grid-template-columns:1fr}.missed-row .missed-remove{justify-self:end}}
 
-#call-queues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
-#call-queues button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:48px;text-align:left;background:var(--dzien-soft)}
-#call-queues button[aria-pressed=true]{background:var(--pp-selected);border-color:var(--pp-accent)}
-#call-queues [data-queue=missed]{border-color:var(--pp-alert-line);background:var(--pp-missed);color:var(--dzien-ink)}
+.queue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.queue-grid button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:48px;text-align:left;background:var(--dzien-soft)}
+.queue-grid button[aria-pressed=true]{background:var(--pp-selected);border-color:var(--pp-accent)}
+.queue-grid [data-queue=missed],.queue-grid [data-overview-queue=missed]{border-color:var(--pp-alert-line);background:var(--pp-missed);color:var(--dzien-ink)}
 #call-queues [data-queue=missed][aria-pressed=true]{border-color:var(--pp-alert-line);background:var(--pp-missed-active)}
 .queue-count{min-width:2em;padding:3px 6px;border-radius:20px;background:var(--dzien-card);text-align:center}
 .card{padding:10px 12px}
@@ -66,10 +66,6 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 }
 .view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #workbook-link{color:var(--dzien-ink);font-weight:750;text-decoration:underline;text-underline-offset:3px}
-.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0 22px}
-.overview-tile{text-align:left;padding:14px;min-height:84px;background:var(--dzien-soft)}
-.overview-tile strong{display:block;font-size:26px;margin-bottom:3px}
-.overview-tile[data-overview-queue=missed]{background:var(--pp-missed);border-color:var(--pp-alert-line);color:var(--dzien-ink)}
 .activity-list,.task-list{display:grid;gap:8px}
 .activity-row,.task-row{border:1px solid var(--dzien-line);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .activity-row button,.task-row button{text-align:left;overflow-wrap:anywhere}
@@ -77,7 +73,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 .task-row label{margin:0;display:flex;align-items:center;gap:7px;min-height:36px}
 .task-row input{width:18px;height:18px}
 .task-controls{max-width:310px}
-@media(max-width:740px){.activity-row,.task-row{align-items:flex-start}.overview-tile{min-height:75px}}
+@media(max-width:740px){.activity-row,.task-row{align-items:flex-start}}
 .client-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
 .client-box{border:1px solid var(--dzien-line);border-radius:12px;padding:14px;min-width:0;background:var(--dzien-card)}
 .client-box h3{margin:0 0 7px}.store-address{font-style:normal;overflow-wrap:anywhere;line-height:1.55}
@@ -128,20 +124,20 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <section id="overview-view" class="panel">
 <h2>Pulpit</h2>
 <p class="muted" id="overview-scope"></p>
-<div class="overview-grid" id="overview-metrics">
-<button class="overview-tile" type="button" data-overview-queue="uncalled"><strong>0</strong>Do obdzwonienia</button>
-<button class="overview-tile" type="button" data-overview-queue="missed"><strong>0</strong>Nieodebrane</button>
-<button class="overview-tile" type="button" data-overview-queue="stale"><strong>0</strong>Do ponownego kontaktu</button>
-<button class="overview-tile" type="button" id="overview-tasks"><strong>0</strong>Otwarte zadania</button>
+<div class="queue-grid" id="overview-metrics">
+<button type="button" data-overview-queue="uncalled">Do obdzwonienia<strong class="queue-count">0</strong></button>
+<button type="button" data-overview-queue="missed">Nieodebrane<strong class="queue-count">0</strong></button>
+<button type="button" data-overview-queue="stale">Do ponownego kontaktu<strong class="queue-count">0</strong></button>
+<button type="button" id="overview-tasks">Otwarte zadania<strong class="queue-count">0</strong></button>
 </div>
 <h3>Ostatnie kontakty</h3>
-<div id="overview-activity" class="activity-list"></div>
+<div id="overview-activity" class="list"></div>
 </section>
 <section id="key-view" class="panel" hidden>
 <h2>Kluczowi klienci Premium+</h2>
 <p class="muted">Klienci odwiedzani osobiście. Otwórz partnera, aby zapisać wizytę.</p>
 <label class="task-controls"><span>Szukaj partnera lub miasta</span><input id="key-search" type="search"></label>
-<div id="key-list" class="activity-list"></div>
+<div id="key-list" class="list"></div>
 </section>
 <section id="tasks-view" class="panel" hidden>
 <h2>Zadania <small id="tasks-count"></small></h2>
@@ -159,7 +155,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <div class="grid">
 <label><span>Numer telefonu</span><select id="phone-filter"><option value="">Wszystkie punkty</option><option value="yes">Z numerem do połączenia</option><option value="no">Brak numeru do połączenia</option></select></label>
 </div>
-<div id="call-queues" aria-label="Kolejki telefonów">
+<div class="queue-grid" id="call-queues" aria-label="Kolejki telefonów">
 <button type="button" data-queue="uncalled">Do obdzwonienia</button>
 <button type="button" data-queue="missed">Nieodebrane</button>
 <button type="button" data-queue="stale">Dawno dzwoniłem</button>
@@ -710,9 +706,10 @@ function renderOverview(counts,pack,rep,age,phoneFilter) {
   byId('overview-activity').innerHTML = activity.slice(0,5).map(entry => {
     const client = directory.get(entry.client);
     const address = client.address || [client.city,'Adres do uzupełnienia'].filter(Boolean).join(' · ');
-    return '<div class="activity-row"><button type="button" data-client="'+client.id+'">'+escape(client.name)+
-      '<small>'+escape(address)+'</small></button>'+
-      '<span>'+escape(entry.subject ? entry.subject+' · '+entry.outcome : entry.outcome)+'<small>'+escape(displayDate(entry.when)+' · '+entry.channel)+'</small></span></div>';
+    return '<button class="card" type="button" data-client="'+client.id+'"><strong>'+escape(client.name)+
+      '</strong><small>'+escape(address)+'</small>'+
+      '<span class="last-action">'+escape(entry.subject ? entry.subject+' · '+entry.outcome : entry.outcome)+
+      '<small>'+escape(displayDate(entry.when)+' · '+entry.channel)+'</small></span></button>';
   }).join('') || '<p class="muted">Brak zapisanych kontaktów dla wybranego pakietu i przedstawiciela.</p>';
 }
 const taskDue = (entry,task) => task.due ?? entry.due;
@@ -783,9 +780,10 @@ function renderKeyAccounts() {
     .map(([name,locations]) => {
       const accounts = locations.flat();
       const lastVisit = visits.find(entry => accounts.some(client => client.id === entry.client));
-      return '<button class="card" type="button" data-client="'+accounts[0].id+'"><strong>'+escape(name)+
-        '</strong><small>Sklepy: '+storeCount(locations)+'</small><small>'+
-        (lastVisit ? 'Ostatnia wizyta: '+escape(displayDate(lastVisit.when)) : 'Brak zapisanej wizyty')+'</small></button>';
+      return '<button class="card" type="button" data-client="'+accounts[0].id+'"><span class="card-top"><strong>'+escape(name)+
+        '</strong><span class="queue-count">Sklepy: '+storeCount(locations)+'</span></span>'+
+        (lastVisit ? '<span class="last-action">Ostatnia wizyta <small>'+escape(displayDate(lastVisit.when))+'</small></span>' :
+          '<small>Brak zapisanej wizyty</small>')+'</button>';
     }).join('') || '<p class="muted">Brak pasujących kluczowych klientów.</p>';
 }
 function partnerLocations(client) {
