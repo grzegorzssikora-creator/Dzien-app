@@ -137,8 +137,7 @@
           save.href = url;
           save.download = file.name;
           window.addEventListener('pagehide',() => parent.URL.revokeObjectURL(url),{once:true});
-          save.onclick = event => {
-            event.preventDefault();
+          const saveDownload = () => {
             const anchor = parent.document.createElement('a');
             anchor.href = url;
             anchor.download = file.name;
@@ -147,13 +146,13 @@
             anchor.click();
             anchor.remove();
           };
-          const canShare = parent.navigator.canShare?.({files:[file]});
+          const canShare = parent.navigator.share && parent.navigator.canShare?.({files:[file]});
           const native = parent.Capacitor?.isNativePlatform?.();
           const plugins = native ? parent.Capacitor.Plugins : null;
           const nativeShare = plugins?.Filesystem?.writeFile && plugins?.Share?.share;
           save.hidden = false;
           share.hidden = !(canShare || nativeShare);
-          share.onclick = async () => {
+          const shareWorkbook = async () => {
             try {
               if (canShare) {
                 try { await parent.navigator.share({files:[file],title:file.name}); return; }
@@ -168,11 +167,22 @@
               const saved = await plugins.Filesystem.writeFile({path:file.name,data,directory:'CACHE'});
               await plugins.Share.share({title:file.name,files:[saved.uri]});
             } catch (error) {
-              if (error.name !== 'AbortError') status.textContent = 'Nie udało się udostępnić pliku. Spróbuj przycisku „'+save.textContent+'”.';
+              if (error.name !== 'AbortError') status.textContent = 'Nie udało się otworzyć menu systemowego. Spróbuj pobrać plik bezpośrednio.';
             }
           };
-          status.textContent = 'Trasówka gotowa do zapisania.';
-          if (!canShare && !native && !parent.matchMedia('(pointer: coarse)').matches) save.click();
+          const touch = parent.matchMedia('(pointer: coarse)').matches;
+          const useSystemMenu = (native || touch) && (canShare || nativeShare);
+          if (useSystemMenu) share.textContent = 'Pobierz plik bezpośrednio';
+          save.onclick = event => {
+            event.preventDefault();
+            if (useSystemMenu) shareWorkbook();
+            else saveDownload();
+          };
+          share.onclick = useSystemMenu ? saveDownload : shareWorkbook;
+          status.textContent = useSystemMenu
+            ? 'Wybierz, gdzie zapisać trasówkę, w menu systemowym.'
+            : 'Trasówka gotowa do zapisania.';
+          if (!canShare && !native && !touch) save.click();
         }).catch(error => {
           status.textContent = error.message || 'Nie udało się przygotować trasówki. Spróbuj ponownie.';
         }).finally(() => {
