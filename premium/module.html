@@ -690,7 +690,7 @@ function renderList() {
       : place ? '<small>'+escape(routeLabel(place))+'</small>' : '';
     const card = '<button class="card'+(selected === client.id ? ' active' : '')+'" data-client="'+client.id+'"><span class="card-top"><strong>'+
       escape(client.name)+'</strong><span class="card-status'+statusClass+'">'+status+'</span></span><small>'+
-      escape([client.city,client.rep,client.package].filter(Boolean).join(' · '))+'</small><small>'+
+      escape([client.city,client.rep,client.package,...contactNumbers(client)].filter(Boolean).join(' · '))+'</small><small>'+
       escape(summary[0])+'</small>'+lastActionMarkup(state.lastAction)+
       (missed ? '<small class="follow-up-date">'+escape(followUpLabel(call))+'</small>' : '')+routeInfo+'</button>';
     return queue === 'missed' ? '<div class="missed-row">'+card+
@@ -1056,7 +1056,7 @@ function renderReport() {
     (missed.map(entry => {
       const client = directory.get(entry.client);
       return '<div class="entry"><strong>'+escape(client.name)+'</strong> · '+escape(client.address || client.city)+
-        '<small>'+escape(followUpLabel(entry))+'</small> <button type="button" data-edit-contact="'+escape(entry.id)+
+        '<small>'+escape([...contactNumbers(client),followUpLabel(entry)].join(' · '))+'</small> <button type="button" data-edit-contact="'+escape(entry.id)+
         '">Termin / edytuj</button></div>';
     }).join('') || '<p>Brak otwartych nieodebranych połączeń.</p>');
   const all = reportEntries();
@@ -1095,7 +1095,7 @@ function renderReport() {
   byId('report-rows').innerHTML = rows.length ? '<table><thead><tr><th>Data</th><th>Klient</th><th>Kanał i wynik</th><th>Ponowny telefon</th><th>Notatka</th><th>Zadania</th><th>Akcje</th></tr></thead><tbody>'+
     rows.map(entry => {
       const client = directory.get(entry.client);
-      return '<tr><td>'+escape(displayDate(entry.when))+'</td><td><button data-client="'+client.id+'">'+escape(client.name)+'</button><br><small>'+escape([client.address || client.city,client.rep].filter(Boolean).join(' · '))+'</small></td><td data-label="Kanał i wynik">'+
+      return '<tr><td>'+escape(displayDate(entry.when))+'</td><td><button data-client="'+client.id+'">'+escape(client.name)+'</button><br><small>'+escape([client.address || client.city,client.rep,...contactNumbers(client)].filter(Boolean).join(' · '))+'</small></td><td data-label="Kanał i wynik">'+
         escape(entry.channel+' · '+entry.outcome)+'</td><td data-label="Ponowny telefon">'+escape(followUpDate(entry) ||
           (missed.some(call => call.id === entry.id) ? 'Termin do ustalenia' : ''))+'</td><td class="note" data-label="Notatka">'+escape([entry.subject,entry.note].filter(Boolean).join('\n'))+'</td><td data-label="Zadania">'+
         tasksInReport(entry,reportArea).map(task => {
@@ -1648,14 +1648,14 @@ byId('csv').onclick = () => {
     downloadReport(rows,'dla-biura');
     return;
   }
-  const rows = [['Data i godzina (Polska)','Klient','Adres','NIP','Pakiet','Teren','Przedstawiciel','Kanał','Wynik','Ponowny telefon','Temat','Notatka','Termin zadań','Zadania otwarte','Zadania wykonane','Liczba kart z formularzami']];
+  const rows = [['Data i godzina (Polska)','Klient','Adres','NIP','Pakiet','Teren','Przedstawiciel','Kanał','Wynik','Ponowny telefon','Temat','Notatka','Termin zadań','Zadania otwarte','Zadania wykonane','Liczba kart z formularzami','Telefon sklepu','Telefon dodatkowy']];
   entriesInReport(entries,reportArea,reportAreas.find(([key]) => key === reportArea)[2]).forEach(entry => {
     const client = directory.get(entry.client);
     const tasks = tasksInReport(entry,reportArea);
     rows.push([displayDate(entry.when),client.name,client.address,client.nip,client.package,client.region,client.rep,entry.channel,entry.outcome,followUpDate(entry),entry.subject || '',entry.note,entry.due,
       tasks.filter(task => !task.done).map(reportTaskLabel).join(' | '),
       tasks.filter(task => task.done).map(reportTaskLabel).join(' | '),
-      tasks.find(task => task.name === shipment)?.quantity ?? '']);
+      tasks.find(task => task.name === shipment)?.quantity ?? '',client.phone,client.alt]);
   });
   downloadReport(rows,reportArea === 'all' ? 'kontaktow' : 'kontaktow-'+reportArea);
 };

@@ -286,10 +286,48 @@ class Catalog:
         os.replace(temp,self.journal)
         self.recover()
 
+    def fill_phones(self, command, document, match, clients):
+        name, cities, phone = command['name'], command['cities'], command['phone']
+        if (not isinstance(name, str) or not name.strip() or not isinstance(cities, list)
+            or not 1 <= len(cities) <= 20 or not all(isinstance(city, str) and city.strip() for city in cities)
+            or not isinstance(phone, str) or not phone_valid(phone)):
+            raise ValueError('Nieprawidłowe dane uzupełnienia telefonu.')
+        phone = phone.strip()
+        targets = {norm(city) for city in cities}
+        points = [c for c in clients if not c.get('archived') and not c.get('callStoreId')
+                  and c['package'] == 'Premium+' and name_token(c['name']) == name_token(name)
+                  and norm(c['city']) in targets]
+        if len(points) != len(targets) or {norm(c['city']) for c in points} != targets:
+            raise ValueError('Nie udało się jednoznacznie dopasować wszystkich punktów klienta.')
+        book = openpyxl.load_workbook(self.workbook)
+        changed = 0
+        for client in points:
+            members = members_for(clients, client['id'])
+            if any(c['phone'] and re.sub(r'\D', '', c['phone']) != re.sub(r'\D', '', phone) for c in members):
+                raise ValueError('Co najmniej jeden punkt ma już inny numer telefonu.')
+            if all(c['phone'] for c in members):
+                continue
+            updated = {**client, 'phone': phone}
+            for row in base_matches(book, members):
+                for regional in regional_matches(book, row):
+                    change_cells(regional, {7: ' / '.join(filter(None, [phone, clean(row[15].value)]))})
+                change_cells(row, {14: phone})
+            update_call_sheet(book, members, updated)
+            for member in members:
+                member['phone'] = phone
+            changed += 1
+        if changed:
+            encoded = json.dumps(clients, ensure_ascii=False).replace('<', '\\u003c')
+            self.commit(document[:match.start(2)] + encoded + document[match.end(2):], book, [])
+        book.close()
+        return {'count': len(points)}
+
     def apply(self, command):
         document,match,clients=self.read()
         check_version(document,command.get('version'))
         op=command['operation']
+        if op == 'fill-phones':
+            return self.fill_phones(command, document, match, clients)
         if op not in ('add','edit','delete'):raise ValueError('Nieznana operacja.')
         values=None if op=='delete' else values_checked(command['data'],op=='add')
         book=openpyxl.load_workbook(self.workbook)

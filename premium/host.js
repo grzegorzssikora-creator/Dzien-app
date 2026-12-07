@@ -3,6 +3,8 @@
   const script = document.currentScript;
   const workerUrl = new URL('worker.js', script.src);
   workerUrl.search = new URL(script.src).search;
+  const phoneUpdate = new URLSearchParams(location.hash.slice(1));
+  let pendingPhones = phoneUpdate.has('uzupelnij-telefon');
   let worker;
   let requestId = 0;
   let frame;
@@ -167,6 +169,56 @@
       container.classList.remove('module-ready');
       container.textContent = text;
     };
+    const showPhoneUpdate = () => {
+      const phone = phoneUpdate.get('uzupelnij-telefon');
+      const name = phoneUpdate.get('klient');
+      const cities = phoneUpdate.getAll('punkt');
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.style.padding = '16px';
+      const title = document.createElement('h2');
+      title.textContent = 'Uzupełnij telefon w Premium Plus';
+      const details = document.createElement('p');
+      details.textContent = [name, phone, cities.join(', ')].filter(Boolean).join(' · ');
+      const status = document.createElement('p');
+      status.setAttribute('role','status');
+      const save = document.createElement('button');
+      save.className = 'btn btn-primary';
+      save.textContent = 'Zapisz w Premium Plus i trasówce';
+      const cancel = document.createElement('button');
+      cancel.className = 'btn btn-soft';
+      cancel.textContent = 'Anuluj';
+      async function finish() {
+        pendingPhones = false;
+        const url = new URL(location.href);
+        if (url.hash.includes('uzupelnij-telefon')) {
+          url.hash = '';
+          history.replaceState(history.state,'',url);
+        }
+        await open();
+      }
+      cancel.onclick = finish;
+      save.onclick = async () => {
+        save.disabled = cancel.disabled = true;
+        status.textContent = 'Zapisuję numer…';
+        try {
+          const versionResponse = await internalFetch('/api/catalog');
+          if (!versionResponse.ok) throw new Error('Nie można odczytać kartoteki.');
+          const {version} = await versionResponse.json();
+          const response = await internalFetch('/api/catalog',{method:'POST',
+            body:JSON.stringify({operation:'fill-phones',version,name,cities,phone})});
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Nie udało się zapisać telefonu.');
+          sessionStorage.setItem('premium-plus-catalog-notice','Zapisano telefon dla '+result.count+' punktów i zaktualizowano trasówkę.');
+          await finish();
+        } catch (error) {
+          status.textContent = error.message;
+          save.disabled = cancel.disabled = false;
+        }
+      };
+      card.append(title,details,save,cancel,status);
+      container.replaceChildren(card);
+    };
     const open = async () => {
       if (current !== renderId || !container.isConnected) return;
       frame = document.createElement('iframe');
@@ -178,7 +230,8 @@
     };
     try {
       if (await request({type: 'status'})) {
-        await open();
+        if (pendingPhones) showPhoneUpdate();
+        else await open();
         return;
       }
       if (!container.isConnected) return;
@@ -226,7 +279,8 @@
           status.textContent = 'Przenoszę klientów, historię rozmów i trasówkę…';
           await request({type: 'import', bytes});
           status.textContent = 'Dane zostały wczytane. Otwieram moduł…';
-          await open();
+          if (pendingPhones) showPhoneUpdate();
+          else await open();
         } catch (error) {
           input.disabled = false;
           input.value = '';
