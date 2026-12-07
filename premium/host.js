@@ -69,25 +69,34 @@
     doc.addEventListener('touchstart', event => {
       start = undefined;
       if (event.touches.length !== 1) return;
-      const touch = event.touches[0];
-      if (touch.clientX < 16 || touch.clientX > windowForDocument.innerWidth - 16) return;
-      if (event.target.closest('input, textarea, select, [contenteditable], [role="slider"]')) return;
+      if (event.target.closest?.('input, textarea, select, [contenteditable], [role="slider"]')) return;
       for (let element = event.target; element; element = element.parentElement) {
         const overflow = windowForDocument.getComputedStyle(element).overflowX;
         if ((overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 2) return;
       }
+      const touch = event.touches[0];
       start = {x: touch.clientX, y: touch.clientY, time: event.timeStamp, id: touch.identifier};
     }, {passive: true});
+    doc.addEventListener('touchmove', event => {
+      if (!start) return;
+      if (event.touches.length !== 1) { start = undefined; return; }
+      const touch = event.touches[0];
+      if (touch.identifier !== start.id) { start = undefined; return; }
+      const left = start.x - touch.clientX;
+      const vertical = Math.abs(start.y - touch.clientY);
+      if (vertical > 24 && vertical > Math.abs(left)) { start = undefined; return; }
+      if (left > 6 && left > 1.5 * vertical && event.cancelable) event.preventDefault();
+    }, {passive: false});
     doc.addEventListener('touchcancel', () => { start = undefined; }, {passive: true});
     doc.addEventListener('touchend', event => {
       const first = start;
       start = undefined;
-      if (!first || event.touches.length || event.timeStamp - first.time > 700) return;
+      if (!first || event.touches.length || event.timeStamp - first.time > 1200) return;
       const touch = Array.from(event.changedTouches).find(item => item.identifier === first.id);
       if (!touch) return;
       const left = first.x - touch.clientX;
       const vertical = Math.abs(first.y - touch.clientY);
-      if (left >= 72 && vertical <= 48 && left > 2 * vertical) back();
+      if (left >= 54 && left > 1.5 * vertical) back();
     }, {passive: true});
   }
 
