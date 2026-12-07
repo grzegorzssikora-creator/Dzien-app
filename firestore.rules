@@ -9,12 +9,7 @@ service cloud.firestore {
         && request.resource.data.revision is int
         && request.resource.data.revision > 0
         && request.resource.data.digest is string
-        && request.resource.data.digest.matches('^[0-9a-f]{64}
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-  }
-}
-)
+        && request.resource.data.digest.matches('^[0-9a-f]{64}$')
         && request.resource.data.archive is bytes
         && request.resource.data.archive.size() <= 850000
         && request.resource.data.updatedAt == request.time;
