@@ -75,8 +75,7 @@ async function loadFiles(files) {
   loaded = true;
 }
 
-async function importProject(bytes) {
-  if (await storedSnapshot()) throw new Error('Premium Plus jest już wczytane. Ponowny import mógłby nadpisać historię.');
+async function decodeProject(bytes, keepCatalog = false) {
   const zip = fflate.unzipSync(new Uint8Array(bytes), {
     filter: file => (dataFiles.includes(file.name) || file.name === nextIdFile || exportsPattern.test(file.name)) && file.originalSize <= 20_000_000,
   });
@@ -90,10 +89,35 @@ async function importProject(bytes) {
   if (!Array.isArray(catalog) || !catalog.every(row => Number.isSafeInteger(row?.id) && typeof row.name === 'string')) {
     throw new Error('Kartoteka w paczce ma nieprawidłowy format.');
   }
-  zip[catalogFile] = fflate.strToU8(moduleText.replace('__CLIENTS__', () => JSON.stringify(catalog).replace(/</g, '\\u003c')));
+  if (!keepCatalog) zip[catalogFile] = fflate.strToU8(moduleText.replace('__CLIENTS__', () => JSON.stringify(catalog).replace(/</g, '\\u003c')));
+  return zip;
+}
+async function importProject(bytes) {
+  if (await storedSnapshot()) throw new Error('Premium Plus jest już wczytane. Ponowny import mógłby nadpisać historię.');
+  const zip = await decodeProject(bytes);
   await loadFiles(zip);
   await storedSnapshot(zip);
 }
+async function cloudBinding(binding, files) {
+  const db = await storage();
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction('module',binding ? 'readwrite' : 'readonly');
+    const store = tx.objectStore('module');
+    const result = binding ? store.put(binding,'cloud-binding') : store.get('cloud-binding');
+    if (files) store.put(files,'files');
+    tx.oncomplete = () => resolve(result.result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+async function cloudArchive(files) {
+  if (!files) return {digest:null,bytes:null};
+  const items = Object.fromEntries([...dataFiles,nextIdFile].filter(name => files[name]).map(name => [name,files[name]]));
+  const bytes = fflate.zipSync(items,{level:3,mtime:new Date(2000,0,1)});
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    value => value.toString(16).padStart(2,'0')).join('');
+  return {digest,bytes};
+}
+
 async function requireData() {
   if (loaded) return;
   const snapshot = await storedSnapshot();
@@ -111,6 +135,32 @@ async function snapshot() {
 
 async function handle(command) {
   if (command.type === 'status') return Boolean(await storedSnapshot());
+  if (command.type === 'cloud-state') {
+    return {...await cloudArchive(await storedSnapshot()),binding:await cloudBinding()};
+  }
+  if (command.type === 'cloud-bind') {
+    await cloudBinding(command.binding);
+    return true;
+  }
+  if (command.type === 'cloud-restore') {
+    const current = await storedSnapshot();
+    if ((await cloudArchive(current)).digest !== command.expectedDigest) {
+      throw new Error('Dane na tym urządzeniu zmieniły się podczas synchronizacji.');
+    }
+    const files = await decodeProject(command.bytes,true);
+    if ((await cloudArchive(files)).digest !== command.binding.digest) throw new Error('Kopia w chmurze jest uszkodzona.');
+    try {
+      await loadFiles(files);
+      for (const [name, data] of Object.entries(current || {})) {
+        if (exportsPattern.test(name)) files[name] = data;
+      }
+      await cloudBinding(command.binding,files);
+    } catch (error) {
+      loaded = false;
+      throw error;
+    }
+    return true;
+  }
   if (command.type === 'import') return importProject(command.bytes);
   if (command.type === 'export') {
     const files = await storedSnapshot();
