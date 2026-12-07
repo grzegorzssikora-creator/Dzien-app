@@ -130,6 +130,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
 <a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
 <button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
+<button type="button" id="route-phone-import-open" hidden>Uzupełnij brakujące telefony</button>
 </nav>
 <div id="workbook-actions" class="bar" hidden>
 <span id="workbook-status" role="status"></span>
@@ -329,7 +330,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 </dialog>
 <dialog id="route-import-dialog" aria-labelledby="route-import-heading">
 <h2 id="route-import-heading">Wczytaj zmiany z trasówki</h2>
-<p>W arkuszu „Pełna Baza (Import)” edytuj istniejący wiersz albo dopisz nowy. Dla nowego punktu wpisz nazwę, miejscowość, typ „Klient Premium+”, przedstawiciela i istniejący dzień trasy. Pole Lp. możesz zostawić puste.</p>
+<p id="route-import-help">W arkuszu „Pełna Baza (Import)” edytuj istniejący wiersz albo dopisz nowy. Dla nowego punktu wpisz nazwę, miejscowość, typ „Klient Premium+”, przedstawiciela i istniejący dzień trasy. Pole Lp. możesz zostawić puste.</p>
 <label><span>Trasówka Excel</span><input id="route-import-file" type="file" accept=".xlsx"></label>
 <p id="route-import-status" role="status"></p><ul id="route-import-review"></ul>
 <div class="bar"><button type="button" class="primary" id="route-import-save" hidden>Zapisz zmiany</button>
@@ -2056,15 +2057,27 @@ const routeImportReview = byId('route-import-review');
 const routeImportSave = byId('route-import-save');
 const routeImportCancel = byId('route-import-cancel');
 let routeImportDraft;
-byId('route-import-open').hidden = !window.premiumLocalStore;
-byId('route-import-open').onclick = () => {
+let phoneImportOnly = false;
+const routeImportHelp = byId('route-import-help');
+const normalRouteHelp = routeImportHelp.textContent;
+function openRouteImport(phonesOnly) {
+  phoneImportOnly = phonesOnly;
+  byId('route-import-heading').textContent = phonesOnly ? 'Uzupełnij brakujące telefony' : 'Wczytaj zmiany z trasówki';
+  routeImportHelp.textContent = phonesOnly
+    ? 'Z pliku Excel uzupełnimy tylko puste pola Telefon 1 w jednoznacznie dopasowanych punktach Premium Plus.'
+    : normalRouteHelp;
   routeImportDraft = undefined;
   routeImportFile.value = '';
   routeImportStatus.textContent = '';
   routeImportReview.replaceChildren();
   routeImportSave.hidden = true;
   routeImport.showModal();
-};
+}
+for (const [id,phonesOnly] of [['route-import-open',false],['route-phone-import-open',true]]) {
+  const button = byId(id);
+  button.hidden = !window.premiumLocalStore;
+  button.onclick = () => openRouteImport(phonesOnly);
+}
 routeImportCancel.onclick = () => routeImport.close();
 routeImport.addEventListener('cancel', event => {
   if (routeImportFile.disabled) event.preventDefault();
@@ -2097,15 +2110,15 @@ routeImportFile.onchange = async () => {
       if (cells[5] || cells[6]) rows.push([row+1,...cells]);
     }
     const {version} = await catalogRequest('/api/catalog');
-    const {changes} = await catalogRequest('/api/catalog',{operation:'import-preview',version,rows});
+    const {changes} = await catalogRequest('/api/catalog',{operation:phoneImportOnly ? 'phones-preview' : 'import-preview',version,rows});
     for (const change of changes) {
       const line = document.createElement('li');
-      line.textContent = [change.action === 'add' ? 'Nowy punkt' : 'Zmiana danych',change.name,
+      line.textContent = [change.action === 'phone' ? 'Uzupełnienie telefonu' : change.action === 'add' ? 'Nowy punkt' : 'Zmiana danych',change.name,
         change.address || change.city,change.phone || 'Brak telefonu'].join(' · ');
       routeImportReview.append(line);
     }
     routeImportStatus.textContent = changes.length ? 'Zmiany do zapisania: '+changes.length+'.' : 'Brak zmian do zapisania.';
-    if (changes.length) routeImportDraft = {version,rows};
+    if (changes.length) routeImportDraft = {version,rows,operation:phoneImportOnly ? 'phones-apply' : 'import-apply'};
     routeImportSave.hidden = !routeImportDraft;
   } catch (error) {
     routeImportStatus.textContent = error.message;
@@ -2116,9 +2129,9 @@ routeImportSave.onclick = async () => {
   busyRouteImport(true);
   routeImportStatus.textContent = 'Zapisuję zmiany…';
   try {
-    const result = await catalogRequest('/api/catalog',{operation:'import-apply',...routeImportDraft});
+    const result = await catalogRequest('/api/catalog',routeImportDraft);
     routeImport.close();
-    catalogUpdated(result,'Wczytano zmiany z trasówki: '+result.changes.length+'.');
+    catalogUpdated(result,(phoneImportOnly ? 'Uzupełniono brakujące telefony: ' : 'Wczytano zmiany z trasówki: ')+result.changes.length+'.');
   } catch (error) {
     routeImportStatus.textContent = error.message;
   } finally { busyRouteImport(false); }
