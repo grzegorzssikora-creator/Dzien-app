@@ -204,6 +204,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <label id="courier-pickup-field" hidden><span>Data odbioru formularzy przez kuriera</span><input id="courier-pickup" type="date" disabled></label>
 <p id="courier-office-date" class="muted" hidden></p>
 <details id="office-shipment"><summary>Wysłać z biura</summary>
+<p id="office-destination" class="muted" aria-live="polite"></p>
 <div id="office-cards"></div>
 <details id="office-materials"><summary>Materiały</summary><div id="office-posters"></div></details>
 <div id="office-equipment"></div>
@@ -1113,7 +1114,8 @@ function renderReport() {
       const dates = task.pickup ? ['Data odbioru: '+task.pickup,'Biuro zleca kuriera: '+task.due] :
         [taskDue(entry,task) ? 'Termin: '+taskDue(entry,task) : 'Termin do ustalenia'];
       return '<article class="entry"><button type="button" data-client="'+client.id+'">'+escape(client.name)+'</button><p>'+
-        escape(client.address || client.city)+'<br>NIP: '+escape(client.nip || 'Brak w kartotece')+'</p><strong>'+escape(taskLabel({...task,pickup:undefined}))+'</strong><p>'+
+        'Adres sklepu: '+escape(reportArea === 'office' ? shippingAddress(client) || [client.city,'adres do uzupełnienia'].filter(Boolean).join(' · ') :
+        client.address || client.city)+'<br>NIP: '+escape(client.nip || 'Brak w kartotece')+'</p><strong>'+escape(taskLabel({...task,pickup:undefined}))+'</strong><p>'+
         escape(dates.join(' · '))+'</p>'+([entry.subject,entry.note].filter(Boolean).map(text => '<p>'+escape(text)+'</p>').join(''))+
         '<button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj kontakt</button></article>';
     }).join('')+'</div>' : '<p class="muted">Brak otwartych zadań w tym obszarze.</p>';
@@ -1233,12 +1235,31 @@ const showCourier = () => updateCourierField('',courierCheckbox.checked);
 courierCheckbox.addEventListener('change',showCourier);
 byId('courier-pickup').addEventListener('input',showCourier);
 byId('edit-courier-pickup').addEventListener('input',() => updateCourierField('edit-',isCourier(byId('edit-task-name').value)));
+function shippingAddress(client) {
+  const value = client?.address?.trim();
+  return value && normalize(value) !== normalize(client.city || '') &&
+    !normalize(value).includes('adres do uzupelnienia') ? value : '';
+}
+function updateOfficeDestination() {
+  const partner = partnerLocations(directory.get(selected));
+  const shipping = [...shipmentFields.values()].some(({checkbox}) => checkbox.checked);
+  const store = byId('visit-store');
+  const field = byId('visit-store-field');
+  field.hidden = !partner || (!shipping && byId('channel').value !== 'Wizyta');
+  field.querySelector('span').textContent = shipping ? 'Sklep do wysyłki (wymagany)' : 'Sklep wizyty (opcjonalnie)';
+  store.required = Boolean(partner && shipping);
+  const address = shippingAddress(directory.get(store.value && !field.hidden ? Number(store.value) : storeId(selected)));
+  byId('office-destination').textContent = partner && !store.value ? 'Wybierz konkretny sklep do wysyłki.' :
+    'Adres sklepu: '+(address || 'do uzupełnienia w karcie klienta');
+}
+byId('visit-store').addEventListener('change',updateOfficeDestination);
 function updateQuantityFields() {
   for (const {checkbox,quantity} of shipmentFields.values()) {
     quantity.closest('label').hidden = !checkbox.checked;
     quantity.disabled = !checkbox.checked;
     quantity.required = checkbox.checked;
   }
+  updateOfficeDestination();
 }
 function updateFollowUpField(channel,outcome,prefix='') {
   const show = channel === 'Telefon' && (outcome === 'Nie odebrał' || outcome === callback);
@@ -1272,7 +1293,7 @@ function updateContactOutcomes() {
   callbackCheckbox.disabled = phone;
   callbackCheckbox.closest('label').hidden = phone;
   const outcome = byId('outcome');
-  byId('visit-store-field').hidden = !visit || !partnerLocations(directory.get(selected));
+  updateOfficeDestination();
   outcome.replaceChildren();
   options('outcome',visit ? visitOutcomes : phone ? phoneOutcomes : outcomes,visit ? '' : 'Wybierz wynik');
   renderOutcomeOptions('outcome',byId('channel').value === 'Telefon');
@@ -1476,8 +1497,13 @@ byId('contact-form').onsubmit = async event => {
   if (courierCheckbox.checked && pickup) Object.assign(tasks.find(task => isCourier(task.name)),{pickup,due:officeDate(pickup)});
   const owner = selected;
   const store = byId('visit-store-field').hidden ? '' : byId('visit-store').value;
+  const destination = store ? Number(store) : storeId(owner);
+  if (tasks.some(task => officeItems.includes(task.name)) && !shippingAddress(directory.get(destination))) {
+    contactSaveStatus('Uzupełnij adres sklepu przed zapisaniem wysyłki z biura.',true);
+    return;
+  }
   const entry = {
-    client:store ? Number(store) : storeId(owner), when:byId('when').value, channel:byId('channel').value,
+    client:destination, when:byId('when').value, channel:byId('channel').value,
     outcome:byId('outcome').value, followUp:byId('follow-up').disabled ? '' : byId('follow-up').value, subject:byId('contact-subject').value.trim(), note:byId('note').value.trim(), due:tasks.length ? byId('due').value : '', tasks
   };
   const draft = JSON.stringify(entry);
@@ -1590,7 +1616,14 @@ byId('edit-task-form').onsubmit = async event => {
   const pickup = byId('edit-courier-pickup').value;
   if (isCourier(fields.name) && pickup) Object.assign(fields,{pickup,due:officeDate(pickup)});
   if (fields.name === promotionTask) fields.promotion = byId('edit-promotion').value;
-  if (officeItems.includes(fields.name)) fields.quantity = byId('edit-task-quantity').valueAsNumber;
+  if (officeItems.includes(fields.name)) {
+    const entry = entries.find(item => item.id === editedTask.id);
+    if (!shippingAddress(directory.get(entry?.client))) {
+      byId('edit-task-error').textContent = 'Uzupełnij adres sklepu przed zapisaniem wysyłki z biura.';
+      return;
+    }
+    fields.quantity = byId('edit-task-quantity').valueAsNumber;
+  }
   const command = {operation:'edit-task',...editedTask,fields};
   button.disabled = true;
   try {
@@ -1692,14 +1725,16 @@ async function downloadReport(rows,area) {
 byId('csv').onclick = () => {
   const entries = reportEntries();
   if (officeAreas.some(([key]) => key === reportArea)) {
-    const rows = [['Klient','NIP','Adres','Telefon sklepu','Telefon dodatkowy','Przedstawiciel','Zadanie','Ilość (szt.)','Data odbioru','Biuro zleca kuriera','Termin zadania','Temat','Notatka']];
+    const rows = [['Klient','NIP','Adres sklepu','Telefon sklepu','Telefon dodatkowy','Przedstawiciel','Zadanie','Ilość (szt.)','Data odbioru','Biuro zleca kuriera','Termin zadania','Temat','Notatka']];
     officeTasks(entries,reportArea).forEach(({entry,task}) => {
       const client = directory.get(entry.client);
-      rows.push([client.name,client.nip || 'Brak w kartotece',client.address || client.city,client.phone,client.alt,client.rep,(isCourier(task.name) ? 'Odebrać formularze kurierem' : task.name),
+      rows.push([client.name,client.nip || 'Brak w kartotece',
+        reportArea === 'office' ? shippingAddress(client) || [client.city,'adres do uzupełnienia'].filter(Boolean).join(' · ') :
+          client.address || client.city,client.phone,client.alt,client.rep,(isCourier(task.name) ? 'Odebrać formularze kurierem' : task.name),
         task.quantity ?? '',task.pickup || '',task.pickup ? task.due : '',task.pickup ? '' : taskDue(entry,task),
         entry.subject || '',entry.note]);
     });
-    const required = new Set(['Klient','NIP','Adres','Zadanie']);
+    const required = new Set(['Klient','NIP','Adres sklepu','Zadanie']);
     const columns = rows[0].map((heading,index) =>
       required.has(heading) || rows.slice(1).some(row => String(row[index] ?? '').trim()) ? index : -1
     ).filter(index => index !== -1);
