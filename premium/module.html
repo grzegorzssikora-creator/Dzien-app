@@ -284,6 +284,10 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <label><span>Telefon 2 (opcjonalnie, np. właściciel)</span><input id="catalog-alt" type="tel" maxlength="100"></label>
 <label><span>NIP (opcjonalnie)</span><input id="catalog-nip" inputmode="numeric" maxlength="14"></label>
 </div>
+<div id="catalog-shared-phone" hidden>
+<p class="muted" id="catalog-shared-points"></p>
+<button type="button" id="catalog-fill-phone"></button>
+</div>
 <label><span>System / terminal</span><input id="catalog-pos" maxlength="220"></label>
 <div id="catalog-route-fields">
 <div class="bar"><button id="catalog-suggest" type="button">Dopasuj trasę po adresie</button></div>
@@ -1819,6 +1823,7 @@ async function openCatalog(id) {
   const form = byId('catalog-form');
   form.reset();
   catalogEdit = null;
+  byId('catalog-shared-phone').hidden = true;
   resetCatalogRoutes();
   byId('catalog-heading').textContent = id ? 'Edytuj dane sklepu' : 'Dodaj klienta Premium+';
   byId('catalog-route-fields').hidden = Boolean(id);
@@ -1838,7 +1843,19 @@ async function openCatalog(id) {
         !dialNumbers(current.phone).includes(number)) || '';
       catalogFields.forEach(field => { byId('catalog-'+field).value = current[field] || ''; });
     }
-    catalogEdit = {id,version:details.version};
+    const client = directory.get(id);
+    const points = client?.package === 'Premium+' && !client.keyPartner ? clients.filter(point =>
+      !point.archived && !point.callStoreId && point.package === client.package &&
+      normalize(point.name.trim()) === normalize(client.name.trim()) &&
+      (!point.nip || !client.nip || point.nip === client.nip)) : [];
+    const cities = points.map(point => point.city);
+    const separatePoints = points.length > 1 && new Set(cities.map(normalize)).size === points.length;
+    catalogEdit = {id,version:details.version,name:client?.name,cities:separatePoints ? cities : []};
+    if (separatePoints) {
+      byId('catalog-shared-points').textContent = 'Punkty klienta: '+cities.join(', ');
+      byId('catalog-fill-phone').textContent = 'Zapisz Telefon 1 we wszystkich punktach ('+cities.length+')';
+      byId('catalog-shared-phone').hidden = false;
+    }
     byId('catalog-save').disabled = false;
   } catch (error) {
     byId('catalog-error').textContent = error.message;
@@ -1882,6 +1899,32 @@ function catalogUpdated(result,text) {
     location.reload();
   }
 }
+byId('catalog-fill-phone').onclick = async event => {
+  const button = event.currentTarget;
+  const save = byId('catalog-save');
+  if (save.disabled || !catalogEdit?.cities.length) return;
+  const input = byId('catalog-phone');
+  const phone = input.value.trim();
+  if (!phone) {
+    byId('catalog-error').textContent = 'Wpisz numer w polu Telefon 1.';
+    input.focus();
+    return;
+  }
+  const {name,cities,version} = catalogEdit;
+  save.disabled = button.disabled = true;
+  byId('catalog-error').textContent = 'Zapisuję numer w kartotece i trasówce…';
+  writesInFlight++;
+  try {
+    const result = await catalogRequest('/api/catalog',{operation:'fill-phones',name,cities,version,phone});
+    byId('catalog-dialog').close();
+    catalogUpdated(result,'Zapisano telefon dla '+result.count+' punktów i zaktualizowano trasówkę.');
+  } catch (error) {
+    byId('catalog-error').textContent = error.message;
+  } finally {
+    writesInFlight--;
+    save.disabled = button.disabled = false;
+  }
+};
 byId('catalog-form').onsubmit = async event => {
   event.preventDefault();
   const button = byId('catalog-save');
