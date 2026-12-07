@@ -7,6 +7,7 @@ const catalogFile = 'output/Premium-Plus.html';
 const historyFile = 'work/history.sqlite3';
 const workbookFile = 'output/Trasowka-Klienci-zaktualizowana.xlsx';
 const dataFiles = [catalogFile, historyFile, workbookFile];
+const nextIdFile = 'work/history.next-id';
 const exportsPattern = /^output\/(?:Plan-okresowki-i-uzupelnienia|Raport-aktualnosci-trasowki)\.xlsx$/;
 let database;
 let runtime;
@@ -77,9 +78,10 @@ async function loadFiles(files) {
 async function importProject(bytes) {
   if (await storedSnapshot()) throw new Error('Premium Plus jest już wczytane. Ponowny import mógłby nadpisać historię.');
   const zip = fflate.unzipSync(new Uint8Array(bytes), {
-    filter: file => (dataFiles.includes(file.name) || exportsPattern.test(file.name)) && file.originalSize <= 20_000_000,
+    filter: file => (dataFiles.includes(file.name) || file.name === nextIdFile || exportsPattern.test(file.name)) && file.originalSize <= 20_000_000,
   });
   ensureDataFiles(zip);
+  if (zip[nextIdFile] && !/^\d{1,14}$/.test(fflate.strFromU8(zip[nextIdFile]))) delete zip[nextIdFile];
   moduleText ||= fflate.strFromU8(await asset('module.html'));
   const content = fflate.strFromU8(zip[catalogFile]);
   const match = content.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);
@@ -110,6 +112,12 @@ async function snapshot() {
 async function handle(command) {
   if (command.type === 'status') return Boolean(await storedSnapshot());
   if (command.type === 'import') return importProject(command.bytes);
+  if (command.type === 'export') {
+    const files = await storedSnapshot();
+    if (!files) throw new Error('Najpierw wczytaj dane Kontaktów Premium Plus.');
+    ensureDataFiles(files);
+    return fflate.zipSync(files,{level:3});
+  }
   await requireData();
   if (command.type === 'document') {
     const saved = runtime.FS.readFile('/premium/' + catalogFile, {encoding: 'utf8'});
