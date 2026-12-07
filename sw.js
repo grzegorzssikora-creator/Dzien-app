@@ -1,6 +1,6 @@
 // Praca bez internetu: najpierw sieć (żeby zawsze była najnowsza wersja), a bez sieci kopia z pamięci.
-const CACHE = 'dzien-v43';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './premium/host.js?v=43', './vendor/xlsx-0.20.3.min.js'];
+const CACHE = 'dzien-v44';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './premium/host.js?v=44', './vendor/xlsx-0.20.3.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });
 const downloadPrefix = new URL('./__pobierz-trasowke__/', self.registration.scope).href;
@@ -17,9 +17,11 @@ self.addEventListener('message', event => {
       if (Number(response?.headers.get('X-Dzien-Expires')) < Date.now()) await cache.delete(request);
     }
     const url = downloadPrefix + ticket;
+    const zip = file.type === 'application/zip';
     await cache.put(url, new Response(file, {headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': 'attachment; filename="Trasowka-Dzien.xlsx"',
+      'Content-Type': zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': zip ? 'attachment; filename="Kontakty-Premium-Plus-caly-projekt.zip"' :
+        'attachment; filename="Trasowka-Dzien.xlsx"',
       'Cache-Control': 'no-store',
       'X-Dzien-Expires': String(Date.now() + 10 * 60000)
     }}));
