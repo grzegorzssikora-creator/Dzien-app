@@ -726,11 +726,13 @@ function renderList() {
     const status = !numberAvailable(client) ? 'Brak numeru' : missed ? 'Nie odebrał' : !call ? 'Do obdzwonienia' : stale ? 'Do ponownego kontaktu' : 'Po kontakcie';
     const statusClass = missed ? ' missed' : stale ? ' stale' : '';
     const place = client.routes?.[0];
-    const routeInfo = queue === 'missed' ? '<small>'+escape(client.address || client.city+' · Adres do uzupełnienia')+'</small>'
-      : place ? '<small>'+escape(routeLabel(place))+'</small>' : '';
+    const address = shippingAddress(client);
+    const routeInfo = queue !== 'missed' && place ? '<small>'+escape(routeLabel(place))+'</small>' : '';
     const card = '<button class="card'+(selected === client.id ? ' active' : '')+'" data-client="'+client.id+'"><span class="card-top"><strong>'+
       escape(client.name)+'</strong><span class="card-status'+statusClass+'">'+status+'</span></span><small>'+
-      escape([client.city,client.rep,client.package,...contactNumbers(client)].filter(Boolean).join(' · '))+'</small><small>'+
+      escape([client.rep,client.package,...contactNumbers(client)].filter(Boolean).join(' · '))+'</small>'+
+      '<small class="card-address">'+escape(address ? 'Adres sklepu: '+address :
+        [client.city,'Adres do uzupełnienia'].filter(Boolean).join(' · '))+'</small><small>'+
       escape(summary[0])+'</small>'+lastActionMarkup(state.lastAction)+
       (missed ? '<small class="follow-up-date">'+escape(followUpLabel(call))+'</small>' : '')+routeInfo+'</button>';
     return queue === 'missed' ? '<div class="missed-row">'+card+
