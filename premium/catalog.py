@@ -4,6 +4,7 @@ from copy import copy
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
+from tempfile import TemporaryDirectory
 import json
 import os
 import re
@@ -322,14 +323,117 @@ class Catalog:
         book.close()
         return {'count': len(points)}
 
+    def import_commands(self, rows, clients):
+        if not isinstance(rows, list) or not rows or len(rows) > 4000:
+            raise ValueError('Nieprawidłowa liczba wierszy w arkuszu.')
+        by_route = defaultdict(list)
+        by_place = defaultdict(list)
+        for client in clients:
+            if client.get('archived') or client.get('keyPartner') or client['package'] != 'Premium+':
+                continue
+            key = name_token(client['name'])
+            by_place[key, norm(client['city'])].append(client)
+            for route in client.get('routes', []):
+                by_route[key, route['rep'], route['day'], route['position']].append(client)
+
+        book = openpyxl.load_workbook(self.workbook)
+        try:
+            baseline = {}
+            for row in book['Pełna Baza (Import)'].iter_rows(min_row=5, values_only=True):
+                for title in filter(None, map(name_token, row[5:7])):
+                    baseline[(title, *scope(row))] = row
+            changes = {}
+            for row in rows:
+                if not isinstance(row, list) or len(row) != 23:
+                    raise ValueError('Nieprawidłowy wiersz trasówki.')
+                line, *cells = row
+                rep, day, position = clean(cells[1]), clean(cells[3]), clean(cells[4])
+                current_name = clean(cells[5] or cells[6])
+                if not current_name or clean(cells[7]).casefold() not in ('klient premium+', 'premium+'):
+                    continue
+                route = rep, day, int(position) if position.isdecimal() else None
+                key = name_token(current_name)
+                values = dict(zip(FIELDS, map(clean, [current_name, ' '.join(filter(None, map(clean, cells[9:11]))),
+                    cells[11], cells[12], cells[14], cells[15], cells[13], cells[18]])))
+                original = baseline.get((key, *route))
+                if original and tuple(map(clean, cells[9:16])) == tuple(map(clean, original[9:16])) and clean(cells[18]) == clean(original[18]):
+                    continue
+                same_place = by_place.get((key, norm(values['city'])), [])
+                full_address = norm(address(values['street'], values['postcode'], values['city']))
+                candidates = by_route.get((key, *route)) or [c for c in same_place if norm(c['address']) == full_address]
+                ids = {c.get('callStoreId') or c['id'] for c in candidates}
+                if len(ids) > 1:
+                    raise ValueError(f'Wiersz {line}: nie można jednoznacznie dopasować punktu.')
+                values = values_checked(values, False)
+                if ids:
+                    client_id = ids.pop()
+                    previous = changes.get(client_id)
+                    if previous and previous['data'] != values:
+                        raise ValueError(f'Wiersz {line}: różne dane tego samego punktu.')
+                    changes[client_id] = dict(operation='edit', id=client_id, data=values, line=line)
+                else:
+                    if rep not in REPS or not day:
+                        raise ValueError(f'Wiersz {line}: wybierz przedstawiciela i istniejący dzień trasy.')
+                    if not any((item['rep'], item['day']) == (rep, day) for item in
+                        route_candidates(book, values['city'], values['postcode'], values['street'])):
+                        raise ValueError(f'Wiersz {line}: nie znaleziono wybranej trasy.')
+                    identity = key, norm(address(values['street'], values['postcode'], values['city']))
+                    previous = changes.get(identity)
+                    if previous and (previous['data'], previous['rep'], previous['day']) != (values, rep, day):
+                        raise ValueError(f'Wiersz {line}: powtórzony punkt ma różne dane.')
+                    changes[identity] = dict(operation='add', data=values, rep=rep, day=day, confirmOther=True, line=line)
+            return list(changes.values())
+        finally:
+            book.close()
+
+    def import_route(self, command, document, clients):
+        changes = self.import_commands(command.get('rows'), clients)
+        if len(changes) > 50:
+            raise ValueError('Jednorazowo można zapisać maksymalnie 50 zmian.')
+        summary = [{'action': item['operation'], 'name': item['data']['name'],
+                    'city': item['data']['city'], 'phone': item['data']['phone'],
+                    'address': address(item['data']['street'], item['data']['postcode'], item['data']['city'])}
+                   for item in changes]
+        if command['operation'] == 'import-preview' or not changes:
+            return {'changes': summary}
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            staging = Catalog(path / 'catalog.html', path / 'route.xlsx')
+            staging.journal = path / 'catalog-journal'
+            staged_id = staging.journal.with_suffix('.next-id')
+            live_id = self.journal.with_suffix('.next-id')
+            if live_id.exists():
+                staged_id.write_bytes(live_id.read_bytes())
+            staging.html.write_text(document)
+            staging.workbook.write_bytes(self.workbook.read_bytes())
+            for item in changes:
+                try:
+                    staging.apply({**item, 'operation': 'import-add' if item['operation'] == 'add' else 'edit',
+                                   'version': sha256(staging.html.read_bytes()).hexdigest()})
+                except ValueError as error:
+                    raise ValueError(f"Wiersz {item['line']}: {error}") from error
+            book = openpyxl.load_workbook(staging.workbook)
+            try:
+                self.commit(staging.html.read_text(), book, [])
+                if staged_id.exists():
+                    live_id.write_bytes(staged_id.read_bytes())
+            finally:
+                book.close()
+        return {'changes': summary}
+
     def apply(self, command):
         document,match,clients=self.read()
         check_version(document,command.get('version'))
         op=command['operation']
+        if op in ('import-preview', 'import-apply'):
+            return self.import_route(command, document, clients)
+        importing = op == 'import-add'
+        if importing:
+            op = 'add'
         if op == 'fill-phones':
             return self.fill_phones(command, document, match, clients)
         if op not in ('add','edit','delete'):raise ValueError('Nieznana operacja.')
-        values=None if op=='delete' else values_checked(command['data'],op=='add')
+        values=None if op=='delete' else values_checked(command['data'],op=='add' and not importing)
         book=openpyxl.load_workbook(self.workbook)
         base=book['Pełna Baza (Import)']
         old_max=base.max_row

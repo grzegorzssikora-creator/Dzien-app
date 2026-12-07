@@ -65,6 +65,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
   .list{max-height:none}
 }
 .view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#route-import-dialog{width:min(92vw,520px);max-height:85dvh;border:1px solid var(--dzien-line);border-radius:14px;padding:18px;color:var(--dzien-ink)}
 #workbook-link{color:var(--dzien-ink);font-weight:750;text-decoration:underline;text-underline-offset:3px}
 .activity-list,.task-list{display:grid;gap:8px}
 .activity-row,.task-row{border:1px solid var(--dzien-line);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -115,6 +116,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
 <a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
+<button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
 </nav>
 </header>
 <main data-sync="off">
@@ -298,6 +300,14 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <p id="catalog-error" role="status"></p>
 <div class="bar"><button type="submit" class="primary" id="catalog-save">Zapisz w module i trasówce</button><button type="button" id="catalog-cancel">Anuluj</button></div>
 </form>
+</dialog>
+<dialog id="route-import-dialog" aria-labelledby="route-import-heading">
+<h2 id="route-import-heading">Wczytaj zmiany z trasówki</h2>
+<p>W arkuszu „Pełna Baza (Import)” edytuj istniejący wiersz albo dopisz nowy. Dla nowego punktu wpisz nazwę, miejscowość, typ „Klient Premium+”, przedstawiciela i istniejący dzień trasy. Pole Lp. możesz zostawić puste.</p>
+<label><span>Trasówka Excel</span><input id="route-import-file" type="file" accept=".xlsx"></label>
+<p id="route-import-status" role="status"></p><ul id="route-import-review"></ul>
+<div class="bar"><button type="button" class="primary" id="route-import-save" hidden>Zapisz zmiany</button>
+<button type="button" id="route-import-cancel">Zamknij</button></div>
 </dialog>
 </main>
 <script id="data" type="application/json">__CLIENTS__</script>
@@ -1884,6 +1894,80 @@ byId('catalog-suggest').onclick = async () => {
     catalogRouteChanged();
   } catch (error) { byId('catalog-error').textContent = error.message; }
   finally { byId('catalog-suggest').disabled = false; }
+};
+const routeImport = byId('route-import-dialog');
+const routeImportFile = byId('route-import-file');
+const routeImportStatus = byId('route-import-status');
+const routeImportReview = byId('route-import-review');
+const routeImportSave = byId('route-import-save');
+const routeImportCancel = byId('route-import-cancel');
+let routeImportDraft;
+byId('route-import-open').hidden = !window.premiumLocalStore;
+byId('route-import-open').onclick = () => {
+  routeImportDraft = undefined;
+  routeImportFile.value = '';
+  routeImportStatus.textContent = '';
+  routeImportReview.replaceChildren();
+  routeImportSave.hidden = true;
+  routeImport.showModal();
+};
+routeImportCancel.onclick = () => routeImport.close();
+routeImport.addEventListener('cancel', event => {
+  if (routeImportFile.disabled) event.preventDefault();
+});
+function busyRouteImport(busy) {
+  routeImportFile.disabled = routeImportSave.disabled = routeImportCancel.disabled = busy;
+}
+routeImportFile.onchange = async () => {
+  routeImportDraft = undefined;
+  routeImportReview.replaceChildren();
+  routeImportSave.hidden = true;
+  const file = routeImportFile.files[0];
+  if (!file) return;
+  busyRouteImport(true);
+  routeImportStatus.textContent = 'Sprawdzam trasówkę…';
+  try {
+    if (file.size > 10_000_000) throw Error('Plik przekracza 10 MB.');
+    const xlsx = window.parent.XLSX;
+    if (!xlsx) throw Error('Moduł Excela jest niedostępny. Otwórz ponownie Dzień.');
+    const book = xlsx.read(new window.parent.Uint8Array(await file.arrayBuffer()),{type:'array',sheets:'Pełna Baza (Import)'});
+    const sheet = book.Sheets['Pełna Baza (Import)'];
+    if (!sheet || sheet.F4?.v !== 'Nazwa klienta (pełna)' || sheet.O4?.v !== 'Telefon 1') {
+      throw Error('Wybierz trasówkę z aplikacji Dzień z arkuszem „Pełna Baza (Import)”.');
+    }
+    const lastRow = xlsx.utils.decode_range(sheet['!ref']).e.r;
+    if (lastRow > 4003) throw Error('Arkusz przekracza 4000 wierszy danych.');
+    const rows = [];
+    for (let row = 4; row <= lastRow; row++) {
+      const cells = Array.from({length:22},(_,col) => sheet[xlsx.utils.encode_cell({r:row,c:col})]?.v ?? '');
+      if (cells[5] || cells[6]) rows.push([row+1,...cells]);
+    }
+    const {version} = await catalogRequest('/api/catalog');
+    const {changes} = await catalogRequest('/api/catalog',{operation:'import-preview',version,rows});
+    for (const change of changes) {
+      const line = document.createElement('li');
+      line.textContent = [change.action === 'add' ? 'Nowy punkt' : 'Zmiana danych',change.name,
+        change.address || change.city,change.phone || 'Brak telefonu'].join(' · ');
+      routeImportReview.append(line);
+    }
+    routeImportStatus.textContent = changes.length ? 'Zmiany do zapisania: '+changes.length+'.' : 'Brak zmian do zapisania.';
+    if (changes.length) routeImportDraft = {version,rows};
+    routeImportSave.hidden = !routeImportDraft;
+  } catch (error) {
+    routeImportStatus.textContent = error.message;
+  } finally { busyRouteImport(false); }
+};
+routeImportSave.onclick = async () => {
+  if (!routeImportDraft) return;
+  busyRouteImport(true);
+  routeImportStatus.textContent = 'Zapisuję zmiany…';
+  try {
+    const result = await catalogRequest('/api/catalog',{operation:'import-apply',...routeImportDraft});
+    routeImport.close();
+    catalogUpdated(result,'Wczytano zmiany z trasówki: '+result.changes.length+'.');
+  } catch (error) {
+    routeImportStatus.textContent = error.message;
+  } finally { busyRouteImport(false); }
 };
 function catalogUpdated(result,text) {
   try { sessionStorage.setItem(catalogNoticeKey,text); } catch { /* The update remains saved. */ }
