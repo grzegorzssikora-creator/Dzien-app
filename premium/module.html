@@ -129,10 +129,12 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
 <a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
+<button type="button" id="premium-cloud-sync" hidden>Synchronizuj Premium Plus</button>
 <a id="premium-backup-link" href="/pobierz-kopie-premium" hidden>Pobierz pełną kopię Premium Plus (ZIP)</a>
 <button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
 <button type="button" id="route-phone-import-open" hidden>Uzupełnij brakujące telefony</button>
 </nav>
+<p id="premium-cloud-status" role="status"></p>
 <div id="workbook-actions" class="bar" hidden>
 <span id="workbook-status" role="status"></span>
 <a id="workbook-save" class="nav-link" download hidden>Zapisz trasówkę XLSX</a>
@@ -386,6 +388,9 @@ const synchronized = document.querySelector('main').dataset.sync === 'on';
 const localStore = window.premiumLocalStore === true;
 byId('workbook-link').hidden = !synchronized;
 byId('premium-backup-link').hidden = !window.premiumLocalStore;
+byId('premium-cloud-sync').hidden = !window.premiumLocalStore;
+window.premiumCanSync = () => selected === null && !writesInFlight && !contactPending && !document.querySelector('dialog[open]');
+window.premiumPreserveSyncView = preserveUpdateState;
 byId('catalog-add').hidden = !synchronized;
 let revision = -1;
 let refreshPending = false;
