@@ -129,6 +129,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
 <a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
+<a id="premium-backup-link" href="/pobierz-kopie-premium" hidden>Pobierz pełną kopię Premium Plus (ZIP)</a>
 <button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
 <button type="button" id="route-phone-import-open" hidden>Uzupełnij brakujące telefony</button>
 </nav>
@@ -384,6 +385,7 @@ let writable = true;
 const synchronized = document.querySelector('main').dataset.sync === 'on';
 const localStore = window.premiumLocalStore === true;
 byId('workbook-link').hidden = !synchronized;
+byId('premium-backup-link').hidden = !window.premiumLocalStore;
 byId('catalog-add').hidden = !synchronized;
 let revision = -1;
 let refreshPending = false;
