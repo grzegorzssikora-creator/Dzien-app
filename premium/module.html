@@ -161,9 +161,10 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button type="button" data-queue="stale">Dawno dzwoniłem</button>
 <button type="button" data-queue="recent">Ostatnio dzwoniłem</button>
 <button type="button" data-queue="action">Podjęte akcje</button>
+<button type="button" data-queue="callback">Do oddzwonienia</button>
 </div>
 <label><span>Próg ponownego telefonu</span><select id="call-age"><option value="7">7 dni</option><option value="14">14 dni</option><option value="30" selected>30 dni</option><option value="60">60 dni</option><option value="90">90 dni</option></select></label>
-<label><span>Lista kontaktów</span><select id="queue"><option value="">Wszyscy</option><option value="uncalled">Do obdzwonienia</option><option value="stale">Dawno dzwoniłem</option><option value="recent">Ostatnio dzwoniłem</option><option value="action">Podjęte akcje</option><option value="new">Bez kontaktu</option><option value="missed">Nieodebrane</option><option value="tasks">Z otwartym zadaniem</option></select></label>
+<label><span>Lista kontaktów</span><select id="queue"><option value="">Wszyscy</option><option value="uncalled">Do obdzwonienia</option><option value="stale">Dawno dzwoniłem</option><option value="recent">Ostatnio dzwoniłem</option><option value="action">Podjęte akcje</option><option value="new">Bez kontaktu</option><option value="missed">Nieodebrane</option><option value="callback">Do oddzwonienia</option><option value="tasks">Z otwartym zadaniem</option></select></label>
 <p id="missed-actions" class="muted" hidden>Ustaw termin przy kliencie. Nieodebrana próba pozostaje na liście do odbytej rozmowy.</p>
 <div class="bar"><button id="catalog-add" type="button" class="primary" data-catalog-add hidden>Dodaj klienta</button></div>
 <div class="list" id="list"></div>
@@ -606,7 +607,7 @@ function renderList() {
   queueDate = today;
   const age = Number(byId('call-age').value);
   const states = new Map([...histories].map(([id,history]) => [id,contactState(history)]));
-  const counts = {uncalled:0,stale:0,recent:0,action:0,missed:0};
+  const counts = {uncalled:0,stale:0,recent:0,action:0,missed:0,callback:0};
   const overviewCounts = {uncalled:0,stale:0,missed:0};
   const filtered = clients.filter(client => {
     if (client.excludeCalls || client.keyPartner || client.callStoreId ||
@@ -632,7 +633,10 @@ function renderList() {
     if (canDial && recent) counts.recent++;
     if (lastAction) counts.action++;
     if (missed) counts.missed++;
+    const callback = history.some(entry => entry.tasks.some(task => task.name === 'Oddzwonić' && !task.done));
+    if (callback) counts.callback++;
     switch (queue) {
+      case 'callback': return callback;
       case 'uncalled': return canDial && due;
       case 'stale': return canDial && stale;
       case 'recent': return canDial && recent;
