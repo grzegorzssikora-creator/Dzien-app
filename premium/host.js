@@ -48,6 +48,10 @@
   }
 
   async function download(path, fallback) {
+    if (path === '/pobierz-kopie-premium') {
+      const bytes = await request({type:'export'});
+      return new File([bytes],'Kontakty-Premium-Plus-caly-projekt.zip',{type:'application/zip'});
+    }
     const response = await internalFetch(path);
     if (!response.ok) throw new Error('Nie udało się odczytać trasówki.');
     const blob = await response.blob();
@@ -124,18 +128,23 @@
       if (/^\/\?/.test(path)) {
         event.preventDefault();
         window.premiumNavigate(path);
-      } else if (path === '/pobierz-trasowke') {
+      } else if (path === '/pobierz-trasowke' || path === '/pobierz-kopie-premium') {
         event.preventDefault();
-        if (link.getAttribute('aria-busy') === 'true') return;
         const actions = document.getElementById('workbook-actions');
+        if (actions.getAttribute('aria-busy') === 'true') return;
+        const backup = path === '/pobierz-kopie-premium';
         const status = document.getElementById('workbook-status');
         const save = document.getElementById('workbook-save');
         const share = document.getElementById('workbook-share');
         const parent = window.parent;
         link.setAttribute('aria-busy','true');
+        actions.setAttribute('aria-busy','true');
         actions.hidden = false;
         save.hidden = share.hidden = true;
-        status.textContent = 'Przygotowuję trasówkę Excel…';
+        status.textContent = backup ? 'Przygotowuję pełną kopię Premium Plus…' : 'Przygotowuję trasówkę Excel…';
+        save.textContent = backup ? 'Zapisz kopię ZIP' : 'Zapisz trasówkę XLSX';
+        share.textContent = backup ? 'Udostępnij kopię ZIP' : 'Udostępnij trasówkę';
+        share.onclick = null;
         const oldUrl = save.getAttribute('href');
         if (oldUrl?.startsWith('blob:')) parent.URL.revokeObjectURL(oldUrl);
         save.removeAttribute('href');
@@ -167,14 +176,17 @@
               const saved = await plugins.Filesystem.writeFile({path:file.name,data,directory:'CACHE'});
               await plugins.Share.share({title:file.name,files:[saved.uri]});
             } catch (error) {
-              if (error.name !== 'AbortError') status.textContent = 'Nie udało się udostępnić pliku. Spróbuj „Zapisz trasówkę XLSX”.';
+              if (error.name !== 'AbortError') status.textContent = 'Nie udało się udostępnić pliku. Spróbuj przycisku „'+save.textContent+'”.';
             }
           };
-          status.textContent = 'Trasówka gotowa do zapisania.';
+          status.textContent = backup ? 'Kopia Premium Plus gotowa do zapisania.' : 'Trasówka gotowa do zapisania.';
           if (!canShare && !native && !parent.matchMedia('(pointer: coarse)').matches) save.click();
         }).catch(error => {
           status.textContent = error.message || 'Nie udało się przygotować trasówki. Spróbuj ponownie.';
-        }).finally(() => link.removeAttribute('aria-busy'));
+        }).finally(() => {
+          link.removeAttribute('aria-busy');
+          actions.removeAttribute('aria-busy');
+        });
 
       }
     });
