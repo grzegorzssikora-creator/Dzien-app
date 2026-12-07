@@ -188,13 +188,16 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <label id="follow-up-field" hidden><span>Termin ponownego telefonu</span><input id="follow-up" type="date" disabled></label>
 <label id="visit-store-field" hidden><span>Sklep wizyty (opcjonalnie)</span><select id="visit-store"></select></label>
 <label><span>Temat (opcjonalnie)</span><input id="contact-subject" maxlength="140"></label>
-<label><span>Notatka</span><textarea id="note" rows="3" placeholder="O co zapytałeś i co ustaliliście?"></textarea></label>
-<fieldset id="task-options"><legend>Zadania po kontakcie</legend>
+
+<details id="contact-tasks"><summary>Zadania po kontakcie</summary>
+<fieldset id="task-options" aria-label="Wybierz zadania">
 <label id="courier-pickup-field" hidden><span>Data odbioru formularzy przez kuriera</span><input id="courier-pickup" type="date" disabled></label>
 <p id="courier-office-date" class="muted" hidden></p>
 <label id="card-quantity-field" hidden><span>Liczba kart z formularzami</span><input id="card-quantity" type="number" min="1" step="1" inputmode="numeric" disabled></label>
-</fieldset>
+<label id="promotion-field" hidden><span>Rodzaj promocji</span><select id="promotion" disabled><option value="">Wybierz promocję</option></select></label>
 <label><span>Termin zadań (opcjonalnie)</span><input id="due" type="date"></label>
+</fieldset></details>
+<label><span>Dodatkowe ustalenia (opcjonalnie)</span><textarea id="note" rows="3" placeholder="Np. Transakcje się nie wysyłają. Sprawdzić wysyłkę."></textarea></label>
 <button class="primary" type="submit">Zapisz kontakt</button>
 <p id="contact-save-status" role="status" hidden></p>
 </form>
@@ -258,6 +261,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <h2 id="edit-task-heading">Edytuj zadanie</h2>
 <p class="muted" id="edit-task-client"></p>
 <label><span>Zadanie</span><select id="edit-task-name" required></select></label>
+<label id="edit-promotion-field" hidden><span>Rodzaj promocji</span><select id="edit-promotion" disabled><option value="">Wybierz promocję</option></select></label>
 <label id="edit-task-quantity-field" hidden><span>Liczba kart z formularzami</span><input id="edit-task-quantity" type="number" min="1" step="1" inputmode="numeric" disabled></label>
 <label id="edit-task-due-field"><span>Termin (opcjonalnie)</span><input id="edit-task-due" type="date"></label>
 <label id="edit-courier-pickup-field" hidden><span>Data odbioru formularzy przez kuriera</span><input id="edit-courier-pickup" type="date" disabled></label>
@@ -299,6 +303,11 @@ const byId = id => document.getElementById(id);
 const clients = JSON.parse(byId('data').textContent);
 const directory = new Map(clients.map(client => [client.id, client]));
 const outcomes = ['Rozmowa kontrolna – wszystko OK','Klient zgłosił prośbę','Klient zgłosił uwagi lub problem','Nie odebrał','Skontaktowano się – inne ustalenia'];
+const callback = 'Oddzwonić';
+const phoneOutcomes = [outcomes[0], 'Nie odebrał', callback];
+const promotionTask = 'Ustalić promocję';
+const vouchersTask = 'Ustalić kwestię bonów';
+const promotions = ['2× więcej punktów','Promocja w aplikacji','Inna promocja'];
 const shipment = 'Dosłać karty z formularzami';
 const courier = 'Wysłać kuriera po formularze';
 function isCourier(name) {
@@ -311,13 +320,13 @@ function officeDate(pickup) {
   return day.toISOString().slice(0,10);
 }
 const visitOutcomes = ['Wizyta odbyta','Wizyta nieudana'];
-const taskNames = ['Oddzwonić','Wysłać kuriera po formularze',shipment];
+const taskNames = [callback,courier,shipment,promotionTask,vouchersTask];
 const legacyTaskNames = ['Odebrać formularze','Dosłać karty','Dosłać formularze z kartami'];
 function taskLabel(task) {
   const name = ['Odebrać formularze','Wysłać kuriera po formularze'].includes(task.name)
     ? 'Odebrać formularze kurierem' : task.name;
   const quantity = task.quantity === undefined ? '' : ' · '+task.quantity+' szt.';
-  return name+quantity+(task.pickup ? ' · Odbiór '+task.pickup : '');
+  return name+quantity+(task.promotion ? ' · '+task.promotion : '')+(task.pickup ? ' · Odbiór '+task.pickup : '');
 }
 const storageKey = 'premium-plus-trasowka-v1';
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -506,15 +515,16 @@ function store(change) {
 function validEntry(entry) {
   return entry && typeof entry.id === 'string' && directory.has(entry.client) &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(entry.when) &&
-    ['Telefon','Czat','Inny','Wizyta'].includes(entry.channel) && [...outcomes,...visitOutcomes].includes(entry.outcome) &&
+    ['Telefon','Czat','Inny','Wizyta'].includes(entry.channel) && ([...outcomes,...visitOutcomes].includes(entry.outcome) || (entry.channel === 'Telefon' && entry.outcome === callback)) &&
     (entry.followUp === undefined || entry.followUp === '' ||
-      (isMissed(entry) && typeof entry.followUp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.followUp))) &&
+      ((isMissed(entry) || (entry.channel === 'Telefon' && entry.outcome === callback)) && typeof entry.followUp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.followUp))) &&
     typeof entry.note === 'string' && (entry.subject === undefined || (typeof entry.subject === 'string' && entry.subject.length <= 140)) && typeof entry.due === 'string' &&
     (!entry.due || /^\d{4}-\d{2}-\d{2}$/.test(entry.due)) &&
     Array.isArray(entry.tasks) && entry.tasks.every(task => task && [...taskNames,...legacyTaskNames].includes(task.name) &&
       (task.due === undefined || task.due === '' || (typeof task.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(task.due))) &&
       typeof task.done === 'boolean' &&
-      (task.quantity === undefined || (task.name === shipment && Number.isSafeInteger(task.quantity) && task.quantity > 0)));
+      (task.quantity === undefined || (task.name === shipment && Number.isSafeInteger(task.quantity) && task.quantity > 0)) &&
+      (task.promotion === undefined || (task.name === promotionTask && promotions.includes(task.promotion))));
 }
 function options(id, values, placeholder) {
   const select = byId(id);
@@ -523,7 +533,7 @@ function options(id, values, placeholder) {
 }
 function contactSignature(entry) {
   return JSON.stringify([storeId(entry.client),entry.when,entry.channel,entry.outcome,entry.subject || '',entry.note,entry.followUp || '',[...new Set(entry.tasks.map(task => taskDue(entry,task)).filter(Boolean))].join(' | '),
-    entry.tasks.map(task => [task.name,task.quantity,task.done,task.due,task.pickup])]);
+    entry.tasks.map(task => [task.name,task.quantity,task.done,task.due,task.pickup,task.promotion])]);
 }
 function ordered(includePending = true) {
   const seen = new Set();
@@ -539,9 +549,10 @@ function isMissed(entry) {
   return entry?.channel === 'Telefon' && entry.outcome === 'Nie odebrał';
 }
 function followUpDate(entry) {
+  if (entry?.channel === 'Telefon' && entry.outcome === callback) return entry.followUp || '';
   if (!isMissed(entry)) return '';
-  const callback = entry.tasks.find(task => task.name === 'Oddzwonić' && !task.done);
-  return entry.followUp ?? (callback ? taskDue(entry,callback) : '');
+  const task = entry.tasks.find(task => task.name === callback && !task.done);
+  return entry.followUp ?? (task ? taskDue(entry,task) : '');
 }
 function followUpLabel(entry) {
   const date = followUpDate(entry);
@@ -633,10 +644,10 @@ function renderList() {
     if (canDial && recent) counts.recent++;
     if (lastAction) counts.action++;
     if (missed) counts.missed++;
-    const callback = !missed && history.some(entry => entry.tasks.some(task => task.name === 'Oddzwonić' && !task.done));
-    if (callback) counts.callback++;
+    const hasCallback = !missed && history.some(entry => entry.tasks.some(task => task.name === callback && !task.done));
+    if (hasCallback) counts.callback++;
     switch (queue) {
-      case 'callback': return callback;
+      case 'callback': return hasCallback;
       case 'uncalled': return canDial && due;
       case 'stale': return canDial && stale;
       case 'recent': return canDial && recent;
@@ -998,9 +1009,22 @@ const reportAreas = [
   ['visits','Wizyty odbyte',entry => entry.channel === 'Wizyta' && entry.outcome === 'Wizyta odbyta'],
   ['missed','Nie odebrał',entry => entry.outcome === 'Nie odebrał'],
   ['requests','Prośby i problemy',entry => outcomes.slice(1,3).includes(entry.outcome)],
+  ['callback','Do oddzwonienia',() => true,rows => new Set(rows.map(entry => storeId(entry.client))).size],
+  ['promotions','Promocje',() => true],
+  ['vouchers','Bony',() => true],
   ['tasks','Otwarte zadania',entry => entry.tasks.some(task => !task.done),
     rows => rows.reduce((count,entry) => count + entry.tasks.filter(task => !task.done).length,0)]
 ];
+const reportTaskTypes = {callback,promotions:promotionTask,vouchers:vouchersTask};
+function tasksInReport(entry, area) {
+  const name = reportTaskTypes[area];
+  return name ? entry.tasks.filter(task => task.name === name && !task.done) : entry.tasks;
+}
+function entriesInReport(entries, area, match) {
+  const missedStores = area === 'callback' ? new Set(pendingCalls(ordered()).map(entry => storeId(entry.client))) : null;
+  return entries.filter(entry => match(entry) && (!missedStores || !missedStores.has(storeId(entry.client))) &&
+    (!reportTaskTypes[area] || tasksInReport(entry,area).length));
+}
 const officeAreas = [['office','Wysyłka kart i odbiór formularzy']];
 function officeTasks(entries) {
   return entries.flatMap(entry => entry.tasks
@@ -1037,7 +1061,7 @@ function renderReport() {
     }).join('') || '<p>Brak otwartych nieodebranych połączeń.</p>');
   const all = reportEntries();
   const metrics = reportAreas.map(([key,label,match,count]) => {
-    const subset = all.filter(match);
+    const subset = entriesInReport(all,key,match);
     return [key,label,count ? count(subset) : subset.length];
   });
   const office = officeAreas.map(([key,label]) => [key,label,officeTasks(all).length]);
@@ -1066,7 +1090,7 @@ function renderReport() {
     }).join('')+'</div>' : '<p class="muted">Brak otwartych zadań w tym obszarze.</p>';
     return;
   }
-  const rows = all.filter(reportAreas.find(([key]) => key === reportArea)[2]);
+  const rows = entriesInReport(all,reportArea,reportAreas.find(([key]) => key === reportArea)[2]);
   byId('csv').disabled = !rows.length;
   byId('report-rows').innerHTML = rows.length ? '<table><thead><tr><th>Data</th><th>Klient</th><th>Kanał i wynik</th><th>Ponowny telefon</th><th>Notatka</th><th>Zadania</th><th>Akcje</th></tr></thead><tbody>'+
     rows.map(entry => {
@@ -1074,7 +1098,7 @@ function renderReport() {
       return '<tr><td>'+escape(displayDate(entry.when))+'</td><td><button data-client="'+client.id+'">'+escape(client.name)+'</button><br><small>'+escape([client.address || client.city,client.rep].filter(Boolean).join(' · '))+'</small></td><td data-label="Kanał i wynik">'+
         escape(entry.channel+' · '+entry.outcome)+'</td><td data-label="Ponowny telefon">'+escape(followUpDate(entry) ||
           (missed.some(call => call.id === entry.id) ? 'Termin do ustalenia' : ''))+'</td><td class="note" data-label="Notatka">'+escape([entry.subject,entry.note].filter(Boolean).join('\n'))+'</td><td data-label="Zadania">'+
-        entry.tasks.map(task => {
+        tasksInReport(entry,reportArea).map(task => {
           const due = taskDue(entry,task);
           return escape(taskLabel(task)+' · '+(task.done?'wykonane':'otwarte')+(due?(task.pickup?' · Zlecić kuriera ':' · Termin ')+due:''));
         }).join('<br>')+'</td><td><button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj</button></td></tr>';
@@ -1134,10 +1158,22 @@ options('package',[...new Set(clients.map(c => c.package))].sort(),'Wszystkie');
 options('report-package',[...new Set(clients.map(c => c.package))].sort(),'Wszystkie');
 options('rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
 options('report-rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
-updateContactOutcomes();
 byId('package').value = 'Premium+';
 byId('card-quantity-field').insertAdjacentHTML('beforebegin',taskNames.map((name,index) =>
   '<label><input type="checkbox" name="task" value="'+index+'"> '+escape(taskLabel({name}))+'</label>').join(''));
+const callbackCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(callback)+'"]');
+updateContactOutcomes();
+const promotionCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(promotionTask)+'"]');
+for (const id of ['promotion','edit-promotion']) {
+  byId(id).append(...promotions.map(name => new Option(name)));
+}
+function updatePromotionField(prefix, enabled) {
+  byId(prefix+'promotion-field').hidden = !enabled;
+  const field = byId(prefix+'promotion');
+  field.disabled = !enabled;
+  field.required = enabled;
+}
+promotionCheckbox.addEventListener('change',() => updatePromotionField('',promotionCheckbox.checked));
 const shipmentCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(shipment)+'"]');
 const courierCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(courier)+'"]');
 function updateCourierField(prefix,enabled) {
@@ -1159,7 +1195,8 @@ function updateQuantityField() {
   byId('card-quantity').required = enabled;
 }
 function updateFollowUpField(channel,outcome,prefix='') {
-  const show = channel === 'Telefon' && outcome === 'Nie odebrał';
+  const show = channel === 'Telefon' && (outcome === 'Nie odebrał' || outcome === callback);
+  byId(prefix+'follow-up-field').querySelector('span').textContent = outcome === callback ? 'Termin oddzwonienia (opcjonalnie)' : 'Termin ponownego telefonu';
   byId(prefix+'follow-up-field').hidden = !show;
   byId(prefix+'follow-up').disabled = !show;
 }
@@ -1185,21 +1222,25 @@ function renderOutcomeOptions(id, phone) {
 }
 function updateContactOutcomes() {
   const visit = byId('channel').value === 'Wizyta';
+  const phone = byId('channel').value === 'Telefon';
+  callbackCheckbox.disabled = phone;
+  callbackCheckbox.closest('label').hidden = phone;
   const outcome = byId('outcome');
   byId('visit-store-field').hidden = !visit || !partnerLocations(directory.get(selected));
   outcome.replaceChildren();
-  options('outcome',visit ? visitOutcomes : outcomes,visit ? '' : 'Wybierz wynik');
+  options('outcome',visit ? visitOutcomes : phone ? phoneOutcomes : outcomes,visit ? '' : 'Wybierz wynik');
   renderOutcomeOptions('outcome',byId('channel').value === 'Telefon');
   updateFollowUpField(byId('channel').value,outcome.value);
-  const recipient = directory.get(selected);
   byId('note').placeholder = visit ? 'Co zrobiłeś podczas wizyty?' :
-    recipient ? 'Notatka o kontakcie: '+(recipient.keyPartner || recipient.name) : 'O co zapytałeś i co ustaliliście?';
+    'Np. Transakcje się nie wysyłają. Sprawdzić wysyłkę.';
   byId('contact-form').querySelector('button[type=submit]').textContent = visit ? 'Zapisz wizytę' : 'Zapisz kontakt';
 }
 function resetContactForm() {
   contactSaveStatus('');
   contactDirty = false;
   byId('contact-form').reset();
+  byId('contact-tasks').open = false;
+  updatePromotionField('',false);
   byId('visit-store').value = '';
   if (directory.get(selected)?.keyPartner) byId('channel').value = 'Wizyta';
   updateContactOutcomes();
@@ -1297,6 +1338,13 @@ document.addEventListener('click',event => {
   const button = event.target.closest('[data-edit-contact]');
   if (button) openEditContact(button.dataset.editContact);
 });
+function editedCallbackTasks(entry,fields) {
+  if (entry.channel !== 'Telefon' || fields.outcome !== callback) return entry.tasks;
+  if (entry.outcome === callback && (entry.followUp || '') === fields.followUp) return entry.tasks;
+  const task = {name:callback,done:false,due:fields.followUp};
+  if (entry.outcome !== callback && !entry.tasks.some(item => item.name === callback && !item.done)) return [...entry.tasks,task];
+  return entry.tasks.map(item => item.name === callback && !item.done ? {...item,due:fields.followUp} : item);
+}
 function openEditContact(id) {
   const entry = entries.find(item => item.id === id);
   if (!entry) return;
@@ -1306,10 +1354,10 @@ function openEditContact(id) {
   byId('edit-contact-when').value = entry.when;
   byId('edit-contact-subject').value = entry.subject || '';
   byId('edit-contact-note').value = entry.note;
-  byId('edit-contact-outcome').replaceChildren(...(entry.channel === 'Wizyta' ? visitOutcomes : outcomes).map(outcome => new Option(outcome)));
+  byId('edit-contact-outcome').replaceChildren(...(entry.channel === 'Wizyta' ? visitOutcomes : entry.channel === 'Telefon' ? [...new Set([...phoneOutcomes,entry.outcome])] : outcomes).map(outcome => new Option(outcome)));
   byId('edit-contact-outcome').value = entry.outcome;
   renderOutcomeOptions('edit-contact-outcome',entry.channel === 'Telefon');
-  byId('edit-follow-up').value = followUpDate(entry);
+  byId('edit-follow-up').value = entry.outcome === callback ? entry.followUp || '' : followUpDate(entry);
   updateFollowUpField(entry.channel,entry.outcome,'edit-');
   byId('edit-contact-error').textContent = '';
   byId('edit-contact-dialog').showModal();
@@ -1328,7 +1376,11 @@ byId('edit-contact-form').onsubmit = async event => {
       followUp:byId('edit-follow-up').disabled ? '' : byId('edit-follow-up').value
     };
     const saved = await save({operation:'edit',id,fields}, current =>
-      current.map(entry => entry.id === id ? {...entry,...fields} : entry));
+      current.map(entry => {
+        if (entry.id !== id) return entry;
+        const tasks = editedCallbackTasks(entry,fields);
+        return {...entry,...fields,tasks};
+      }));
     if (saved) {
       byId('edit-contact-dialog').close();
       returnToContact(entries.find(item => item.id === id)?.client);
@@ -1356,10 +1408,17 @@ byId('contact-form').addEventListener('invalid', event => {
     : 'Sprawdź zaznaczone pola przed zapisaniem.';
   contactSaveStatus(text, true);
 }, true);
+byId('contact-form').addEventListener('invalid', event => {
+  if (byId('contact-tasks').contains(event.target)) byId('contact-tasks').open = true;
+},true);
 byId('contact-form').onsubmit = async event => {
   event.preventDefault();
   if (contactPending) return;
-  const tasks = [...event.target.querySelectorAll('input[name=task]:checked')].map(input => ({name:taskNames[input.value],done:false}));
+  const tasks = [...event.target.querySelectorAll('input[name=task]:checked:not(:disabled)')].map(input => ({name:taskNames[input.value],done:false}));
+  if (byId('channel').value === 'Telefon' && byId('outcome').value === callback) {
+    tasks.push({name:callback,done:false,due:byId('follow-up').value});
+  }
+  if (promotionCheckbox.checked) tasks.find(task => task.name === promotionTask).promotion = byId('promotion').value;
   if (shipmentCheckbox.checked) tasks.find(task => task.name === shipment).quantity = byId('card-quantity').valueAsNumber;
   const pickup = byId('courier-pickup').value;
   if (courierCheckbox.checked && pickup) Object.assign(tasks.find(task => isCourier(task.name)),{pickup,due:officeDate(pickup)});
@@ -1452,11 +1511,13 @@ document.addEventListener('click',async event => {
   byId('edit-task-due').value = taskDue(entry,previous);
   byId('edit-courier-pickup').value = previous.pickup || '';
   byId('edit-task-quantity').value = previous.quantity ?? '';
+  byId('edit-promotion').value = previous.promotion || '';
   byId('edit-task-error').textContent = '';
   updateEditQuantity();
   byId('edit-task-dialog').showModal();
 });
 function updateEditQuantity() {
+  updatePromotionField('edit-',byId('edit-task-name').value === promotionTask);
   const show = byId('edit-task-name').value === shipment;
   byId('edit-task-quantity-field').hidden = !show;
   byId('edit-task-quantity').disabled = !show;
@@ -1474,6 +1535,7 @@ byId('edit-task-form').onsubmit = async event => {
   const fields = {name:byId('edit-task-name').value,due:byId('edit-task-due').value};
   const pickup = byId('edit-courier-pickup').value;
   if (isCourier(fields.name) && pickup) Object.assign(fields,{pickup,due:officeDate(pickup)});
+  if (fields.name === promotionTask) fields.promotion = byId('edit-promotion').value;
   if (fields.name === shipment) fields.quantity = byId('edit-task-quantity').valueAsNumber;
   const command = {operation:'edit-task',...editedTask,fields};
   button.disabled = true;
@@ -1587,12 +1649,13 @@ byId('csv').onclick = () => {
     return;
   }
   const rows = [['Data i godzina (Polska)','Klient','Adres','NIP','Pakiet','Teren','Przedstawiciel','Kanał','Wynik','Ponowny telefon','Temat','Notatka','Termin zadań','Zadania otwarte','Zadania wykonane','Liczba kart z formularzami']];
-  entries.filter(reportAreas.find(([key]) => key === reportArea)[2]).forEach(entry => {
+  entriesInReport(entries,reportArea,reportAreas.find(([key]) => key === reportArea)[2]).forEach(entry => {
     const client = directory.get(entry.client);
+    const tasks = tasksInReport(entry,reportArea);
     rows.push([displayDate(entry.when),client.name,client.address,client.nip,client.package,client.region,client.rep,entry.channel,entry.outcome,followUpDate(entry),entry.subject || '',entry.note,entry.due,
-      entry.tasks.filter(task => !task.done).map(reportTaskLabel).join(' | '),
-      entry.tasks.filter(task => task.done).map(reportTaskLabel).join(' | '),
-      entry.tasks.find(task => task.name === shipment)?.quantity ?? '']);
+      tasks.filter(task => !task.done).map(reportTaskLabel).join(' | '),
+      tasks.filter(task => task.done).map(reportTaskLabel).join(' | '),
+      tasks.find(task => task.name === shipment)?.quantity ?? '']);
   });
   downloadReport(rows,reportArea === 'all' ? 'kontaktow' : 'kontaktow-'+reportArea);
 };

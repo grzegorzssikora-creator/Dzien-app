@@ -7,14 +7,18 @@ import re
 import sqlite3
 
 DB = Path(os.environ.get('PREMIUM_DB', Path(__file__).with_name('history.sqlite3')))
+CALLBACK = 'Oddzwonić'
+PROMOTION = 'Ustalić promocję'
+PROMOTIONS = {'2× więcej punktów', 'Promocja w aplikacji', 'Inna promocja'}
 OUTCOMES = {
+    CALLBACK,
     'Rozmowa kontrolna – wszystko OK', 'Klient zgłosił prośbę',
     'Klient zgłosił uwagi lub problem', 'Nie odebrał',
     'Skontaktowano się – inne ustalenia', 'Wizyta odbyta', 'Wizyta nieudana',
 }
 SHIPMENT = 'Dosłać karty z formularzami'
 TASKS = {
-    'Oddzwonić', 'Odebrać formularze', 'Wysłać kuriera po formularze',
+    CALLBACK, PROMOTION, 'Ustalić kwestię bonów', 'Odebrać formularze', 'Wysłać kuriera po formularze',
     SHIPMENT, 'Dosłać karty', 'Dosłać formularze z kartami',
 }
 
@@ -46,6 +50,7 @@ def validate(entry, client_ids):
         or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', entry['id'])
         or entry['channel'] not in ('Telefon', 'Czat', 'Inny', 'Wizyta')
         or entry['outcome'] not in OUTCOMES
+        or (entry['outcome'] == CALLBACK and entry['channel'] != 'Telefon')
         or not isinstance(entry['note'], str) or len(entry['note']) > 20000
         or not isinstance(entry.get('subject', ''), str) or len(entry.get('subject', '')) > 140
         or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', entry['when'])
@@ -54,8 +59,8 @@ def validate(entry, client_ids):
     datetime.fromisoformat(entry['when'])
     follow_up = entry.get('followUp', '')
     if follow_up != '':
-        if entry['channel'] != 'Telefon' or entry['outcome'] != 'Nie odebrał':
-            raise ValueError('Termin dotyczy nieodebranego telefonu')
+        if entry['channel'] != 'Telefon' or entry['outcome'] not in ('Nie odebrał', CALLBACK):
+            raise ValueError('Termin dotyczy ponownego telefonu')
         if not isinstance(follow_up, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', follow_up):
             raise ValueError('Nieprawidłowy termin telefonu')
         date.fromisoformat(follow_up)
@@ -75,6 +80,8 @@ def validate(entry, client_ids):
         if 'quantity' in task and (task['name'] != SHIPMENT or type(task['quantity']) is not int
                                    or not 1 <= task['quantity'] <= 2**53-1):
             raise ValueError('Nieprawidłowa liczba kart')
+        if 'promotion' in task and (task['name'] != PROMOTION or task['promotion'] not in PROMOTIONS):
+            raise ValueError('Nieprawidłowa promocja')
 
 def update_dismissed(db, ids, dismissed):
     if (type(ids) is not list or type(dismissed) is not bool
@@ -132,8 +139,16 @@ def change(command, client_ids):
             updated = {**original, **{key: command['fields'][key] for key in ('subject','note','when','outcome')}}
             if 'followUp' in command['fields']:
                 updated['followUp'] = command['fields']['followUp']
-            if updated['outcome'] != 'Nie odebrał':
+            if updated['outcome'] not in ('Nie odebrał', CALLBACK):
                 updated.pop('followUp', None)
+            if (updated['outcome'] == CALLBACK and updated['channel'] == 'Telefon'
+                and (original['outcome'] != CALLBACK or original.get('followUp', '') != updated.get('followUp', ''))):
+                due = updated.get('followUp', '')
+                tasks = [{**task, 'due': due} if task['name'] == CALLBACK and not task['done'] else task
+                         for task in original['tasks']]
+                if original['outcome'] != CALLBACK and not any(task['name'] == CALLBACK and not task['done'] for task in tasks):
+                    tasks.append({'name': CALLBACK, 'done': False, 'due': due})
+                updated['tasks'] = tasks
             validate(updated, client_ids)
             changed = updated != original
             if changed:
@@ -163,6 +178,8 @@ def change(command, client_ids):
                         updated['pickup'] = fields['pickup']
                     if 'quantity' in fields:
                         updated['quantity'] = fields['quantity']
+                    if 'promotion' in fields:
+                        updated['promotion'] = fields['promotion']
                 entry['tasks'][index] = updated
                 changed = old != updated
             validate(entry, client_ids)
