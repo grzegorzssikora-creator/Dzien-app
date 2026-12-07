@@ -17,9 +17,10 @@ OUTCOMES = {
     'Skontaktowano się – inne ustalenia', 'Wizyta odbyta', 'Wizyta nieudana',
 }
 SHIPMENT = 'Dosłać karty z formularzami'
-TASKS = {
+OFFICE_ITEMS = {SHIPMENT, 'Plakat z bonami', 'Plakat 500+', 'Plakat przelicznikowy', 'Terminal', 'Tablet'}
+TASKS = OFFICE_ITEMS | {
     CALLBACK, PROMOTION, 'Ustalić kwestię bonów', 'Odebrać formularze', 'Wysłać kuriera po formularze',
-    SHIPMENT, 'Dosłać karty', 'Dosłać formularze z kartami',
+    'Dosłać karty', 'Dosłać formularze z kartami',
 }
 
 @contextmanager
@@ -77,9 +78,9 @@ def validate(entry, client_ids):
                 raise ValueError('Nieprawidłowy termin odbioru formularzy.')
         if task['name'] not in TASKS or type(task['done']) is not bool:
             raise ValueError('Nieprawidłowe zadanie')
-        if 'quantity' in task and (task['name'] != SHIPMENT or type(task['quantity']) is not int
+        if 'quantity' in task and (task['name'] not in OFFICE_ITEMS or type(task['quantity']) is not int
                                    or not 1 <= task['quantity'] <= 2**53-1):
-            raise ValueError('Nieprawidłowa liczba kart')
+            raise ValueError('Nieprawidłowa ilość do wysyłki')
         if 'promotion' in task and (task['name'] != PROMOTION or task['promotion'] not in PROMOTIONS):
             raise ValueError('Nieprawidłowa promocja')
 

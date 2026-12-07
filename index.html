@@ -404,7 +404,7 @@ html:has(body.premium-full){overscroll-behavior-x:none}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script defer src="premium/host.js?v=34" onerror="window.DzienPremium.moduleUnavailable()"></script>
+<script defer src="premium/host.js?v=35" onerror="window.DzienPremium.moduleUnavailable()"></script>
 <script>
 {
 window.DzienPremium ||= {
@@ -3051,7 +3051,7 @@ if (Native.isNative) {
 }
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
