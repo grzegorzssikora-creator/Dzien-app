@@ -64,6 +64,10 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
   #call-links .call{display:flex;align-items:center;width:100%}
   .list{max-height:none}
 }
+#premium-tools{max-width:100%}
+#premium-tools summary{cursor:pointer;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+#premium-tools[open]{flex-basis:100%}
+#premium-tools .bar{margin-top:8px}
 .view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #route-import-dialog{width:min(92vw,520px);max-height:85dvh;border:1px solid var(--dzien-line);border-radius:14px;padding:18px;color:var(--dzien-ink)}
 #workbook-link{color:var(--dzien-ink);font-weight:750;text-decoration:underline;text-underline-offset:3px}
@@ -124,14 +128,19 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <nav class="view-tabs" aria-label="Widoki">
 <button id="overview-tab" data-view="overview" aria-pressed="true">Pulpit</button>
 <button id="client-tab" data-view="client" aria-pressed="false">Klienci</button>
-<button id="key-tab" data-view="key" aria-pressed="false">Kluczowi klienci</button>
 <button id="tasks-tab" data-view="tasks" aria-pressed="false">Zadania</button>
 <button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
-<a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
 <button type="button" id="premium-cloud-sync" hidden>Synchronizuj Premium Plus</button>
+<details id="premium-tools">
+<summary>Narzędzia</summary>
+<div class="bar">
+<button id="key-tab" data-view="key" aria-pressed="false">Kluczowi klienci</button>
+<a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
 <button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
 <button type="button" id="route-phone-import-open" hidden>Uzupełnij brakujące telefony</button>
+</div>
+</details>
 </nav>
 <p id="premium-cloud-status" role="status"></p>
 <div id="workbook-actions" class="bar" hidden>
@@ -403,9 +412,10 @@ let contactDirty = false;
 let writesInFlight = 0;
 const pageVersion = document.querySelector('meta[name=module-version]')?.content;
 const updateStateKey = 'premium-plus-update-state';
-const stateFields = ['search','package','rep','phone-filter','queue','call-age',
-  'key-search','task-status','from','to','report-package','report-rep'];
+const clientFilterFields = ['search','package','rep','phone-filter','queue','call-age'];
+const stateFields = [...clientFilterFields,'key-search','task-status','from','to','report-package','report-rep'];
 let cardOrigin = 'client';
+let cardListState;
 let dismissedMissed = new Set();
 let contactPending = false;
 let queueDate = '';
@@ -894,8 +904,12 @@ function returnToList() {
 }
 function closeCard() {
   const origin = cardOrigin;
+  if (origin === 'client' && cardListState) {
+    for (const [id,value] of Object.entries(cardListState)) byId(id).value = value;
+  }
   showClientList();
   view(origin, true);
+  cardListState = undefined;
 }
 window.premiumOpenClient = id => {
   if (!directory.has(id) || directory.get(id).archived) return false;
@@ -942,6 +956,7 @@ function openClient(id) {
   const client = directory.get(id);
   if (!client || client.archived) return;
   if (selected === null) {
+    cardListState = Object.fromEntries(clientFilterFields.map(id => [id,byId(id).value]));
     listPageScroll = window.scrollY;
     listPanelScroll = byId('list').scrollTop;
   }
@@ -1396,7 +1411,10 @@ byId('rep').addEventListener('input',renderList);
   renderReport();
 }));
 document.querySelectorAll('button[data-view]').forEach(button => {
-  button.onclick = () => switchView(button.dataset.view);
+  button.onclick = () => {
+    byId('premium-tools').open = false;
+    switchView(button.dataset.view);
+  };
 });
 byId('back-to-list').onclick = returnToList;
 byId('task-status').onchange = renderTasks;
@@ -1870,6 +1888,7 @@ function preserveUpdateState() {
   const state = {
     location:location.pathname+location.search, view:currentView, selected, cardOrigin,
     fields:Object.fromEntries(stateFields.map(id => [id,byId(id).value])),
+    cardListState, listPageScroll, listPanelScroll,
     scroll:window.scrollY, listScroll:byId('list').scrollTop
   };
   sessionStorage.setItem(updateStateKey,JSON.stringify(state));
@@ -1889,6 +1908,9 @@ function restoreUpdateState() {
       cardOrigin = state.cardOrigin;
       view('client');
       openClient(state.selected);
+      cardListState = state.cardListState || cardListState;
+      listPageScroll = state.listPageScroll ?? listPageScroll;
+      listPanelScroll = state.listPanelScroll ?? listPanelScroll;
     } else {
       switchView(state.view);
       renderList();
