@@ -106,8 +106,10 @@
     window.premiumNavigate = path => window.parent.DzienPremium.navigate(path);
     window.premiumReload = () => window.parent.DzienPremium.navigate();
     window.parent.DzienPremium.bindSwipeBack(document, () => window.parent.DzienPremium.swipeBack());
+    const armBack = () => window.parent.DzienPremium.armBack?.();
+    document.addEventListener('pointerup', armBack, true);
     document.addEventListener('click', event => {
-      window.parent.DzienPremium.armBack?.();
+      armBack();
       const link = event.target.closest('a[href]');
       const path = link?.getAttribute('href') || '';
       if (/^\/\?/.test(path)) {
@@ -149,7 +151,7 @@
       #client-name{scroll-margin-block-start:12px}
     `;
     const search = JSON.stringify(frameSearch);
-    const prelude = '<style>' + palette + '</style><script>(' + frameScript.toString() + ')();</script>';
+    const prelude = '<style>html{overscroll-behavior-x:none}' + palette + '</style><script>(' + frameScript.toString() + ')();</script>';
     target.srcdoc = html.replace('<script id="data"', match => prelude + match)
       .replace('data-sync="off"', 'data-sync="on"')
       .replaceAll('location.search', search)

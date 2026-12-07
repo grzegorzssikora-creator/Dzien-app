@@ -364,6 +364,9 @@ body.premium-full{overflow:hidden;padding:0}
 .premium-heading button{flex:none;min-height:44px;text-align:left;font-size:14px;font-weight:800}
 .premium-heading strong{font-size:14px;text-align:right;margin-inline-start:auto}
 .premium-heading .ib{font-size:18px}
+html:has(body.premium-full){overscroll-behavior-x:none}
+.premium-backbar{flex:none;padding:2px 12px;border-top:1px solid var(--line);background:var(--bg)}
+.premium-backbar button{display:inline-grid;place-items:center;min-width:44px;min-height:44px;color:var(--ink);font-size:22px;border-radius:12px}
 #premiumHost{flex:1;min-height:0;overflow:auto}
 #premiumHost.module-ready{overflow:hidden}
 .premium-full .premium-panel{width:100%;height:100%;min-height:0;border-radius:0}
@@ -403,7 +406,7 @@ body.premium-full{overflow:hidden;padding:0}
 <div class="toast" id="toast"></div>
 
 <script defer src="vendor/xlsx-0.20.3.min.js"></script>
-<script defer src="premium/host.js?v=25" onerror="window.DzienPremium.moduleUnavailable()"></script>
+<script defer src="premium/host.js?v=26" onerror="window.DzienPremium.moduleUnavailable()"></script>
 <script>
 {
 window.DzienPremium ||= {
@@ -1116,7 +1119,8 @@ function viewShopping() {
 /* ================= RENDER ================= */
 function viewPremium() {
   return `<div class="premium-heading"><button id="premiumBack" type="button" data-act="premiumback">← Dzień</button><strong id="premiumTitle">Kontakty Premium Plus</strong><button class="ib" type="button" data-act="settings" aria-label="Ustawienia">⋯</button></div>
-    <div id="premiumHost" aria-live="polite">Ładuję Kontakty Premium Plus…</div>`;
+    <div id="premiumHost" aria-live="polite">Ładuję Kontakty Premium Plus…</div>
+    <div class="premium-backbar"><button type="button" data-act="back" aria-label="Wstecz w Premium Plus">←</button></div>`;
 }
 function refreshReportLayout() {
   const premium = UI.tab === 'premium';
@@ -1197,12 +1201,21 @@ window.DzienPremium.swipeBack = appBack;
 window.DzienPremium.bindSwipeBack?.(document, appBack);
 /* systemowy gest „wstecz” w Androidzie: najpierw cofa w aplikacji, wychodzi dopiero z ekranu Dziś */
 function armDzienBack() {
-  if (history.state?.dzien === 'app' || navigator.userActivation?.hasBeenActive === false) return;
-  history.pushState({ dzien: 'app' }, '');
+  if (navigator.userActivation?.hasBeenActive === false) return;
+  const url = new URL(location.href);
+  if (history.state?.dzien === 'app' && url.hash === '#dzien') return;
+  if (url.hash === '#dzien') {
+    url.hash = '';
+    history.replaceState(null, '', url);
+  }
+  url.hash = '#dzien';
+  history.pushState({ dzien: 'app' }, '', url);
 }
 window.DzienPremium.armBack = armDzienBack;
+document.addEventListener('pointerup', armDzienBack, true);
 document.addEventListener('click', armDzienBack, true);
 window.addEventListener('popstate', () => {
+  if (history.state?.dzien === 'app') return;
   if (appBack()) armDzienBack();
   else if (!window.__exitWarned) {
     window.__exitWarned = true;
@@ -2629,7 +2642,7 @@ const Native = (() => {
 
 /* ================= ZDARZENIA ================= */
 const ACT = {
-  premiumback: () => { if (!closeReport()) go('today'); },
+  premiumback: appBack,
   reportback: closeReport,
   topcallbacks: () => { UI.clientFilter = 'CALL'; UI.clientSub = 'list'; UI.clientQuery = ''; go('clients'); },
   visitreport: () => { UI.clientSub = 'report'; repPreset('month'); UI.rep.type = 'ONLY_VISITS'; go('clients'); },
@@ -3026,10 +3039,21 @@ setTimeout(checkDue, 1500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkDue, 600); });
 Cloud.init();
 Native.init();
-if (Native.isNative) document.documentElement.classList.add('native');
+if (Native.isNative) {
+  document.documentElement.classList.add('native');
+  const cap = window.Capacitor;
+  const app = cap.Plugins?.App ?? (cap.isPluginAvailable?.('App') ? cap.registerPlugin?.('App') : null);
+  if (app?.addListener) {
+    Promise.resolve(app.addListener('backButton', ({ canGoBack }) => {
+      if (appBack()) return;
+      if (canGoBack) history.back();
+      else app.exitApp?.();
+    })).catch(error => console.warn('Android back button:', error));
+  }
+}
 setInterval(checkDue, 15000);
 /* automatyczna aktualizacja: gdy na stronie jest nowsza wersja, przeładuj (Android usypia aplikację zamiast ją zamykać) */
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 let UPDATE_PENDING = false;
 async function checkUpdate(manual) {
   try {
