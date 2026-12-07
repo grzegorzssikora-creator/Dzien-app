@@ -270,7 +270,7 @@
         return false;
       }
       if (!explicit && bytes && !binding) {
-        showCloudStatus('Aby połączyć tę kartotekę z kontem, wybierz „Synchronizuj Premium Plus”.');
+        showCloudStatus('Aby połączyć tę kartotekę z kontem, wybierz „Synchronizuj OPP”.');
         return false;
       }
       const remote = await account.read();

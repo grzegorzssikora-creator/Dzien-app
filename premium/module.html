@@ -65,10 +65,36 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
   .list{max-height:none}
 }
 #premium-tools{max-width:100%}
-#premium-tools summary{cursor:pointer;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+#premium-tools summary{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  min-height:48px;padding:10px 14px;cursor:pointer;font-weight:700;
+  border:1px solid var(--dzien-line);border-radius:12px;background:var(--dzien-soft)
+}
+#premium-tools summary::-webkit-details-marker{display:none}
+#premium-tools summary::after{
+  content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);margin-inline-end:3px
+}
 #premium-tools[open]{flex-basis:100%}
-#premium-tools .bar{margin-top:8px}
-.view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#premium-tools[open] summary{background:var(--pp-selected);border-color:var(--pp-accent)}
+#premium-tools[open] summary::after{transform:translateY(2px) rotate(225deg)}
+#premium-tools .bar{
+  margin-top:8px;padding:10px;border:1px solid var(--dzien-line);
+  border-radius:12px;background:var(--dzien-card)
+}
+.view-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.view-tabs > button{
+  min-height:48px;padding-inline:14px;border-radius:12px;font-weight:650
+}
+.view-tabs button[data-view][aria-pressed=true]{
+  background:color-mix(in srgb,var(--dzien-lilac) 42%,var(--dzien-card));
+  border-color:var(--pp-accent);box-shadow:inset 0 -3px var(--pp-accent)
+}
+#premium-cloud-sync{
+  background:color-mix(in srgb,var(--dzien-sun) 42%,var(--dzien-card));
+  border-color:color-mix(in srgb,var(--dzien-sun) 60%,var(--dzien-line))
+}
+.view-tabs :is(button,a,summary):focus-visible{outline:2px solid var(--pp-accent);outline-offset:2px}
 #route-import-dialog{width:min(92vw,520px);max-height:85dvh;border:1px solid var(--dzien-line);border-radius:14px;padding:18px;color:var(--dzien-ink)}
 #workbook-link{color:var(--dzien-ink);font-weight:750;text-decoration:underline;text-underline-offset:3px}
 .activity-list,.task-list{display:grid;gap:8px}
@@ -131,7 +157,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <button id="tasks-tab" data-view="tasks" aria-pressed="false">Zadania</button>
 <button id="report-tab" data-view="report" aria-pressed="false">Raport</button>
 <button id="install-app" type="button" hidden>Zainstaluj aplikację</button>
-<button type="button" id="premium-cloud-sync" hidden>Synchronizuj Premium Plus</button>
+<button type="button" id="premium-cloud-sync" hidden>Synchronizuj OPP</button>
 <details id="premium-tools">
 <summary>Narzędzia</summary>
 <div class="bar">
