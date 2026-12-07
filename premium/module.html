@@ -1805,12 +1805,12 @@ async function downloadReport(rows,area,officeItems = null) {
 byId('csv').onclick = () => {
   const entries = reportEntries();
   if (officeAreas.some(([key]) => key === reportArea)) {
-    const rows = [['Klient','NIP','Adres sklepu','Telefon sklepu','Telefon dodatkowy','Przedstawiciel','Zadanie','Ilość (szt.)','Data odbioru','Biuro zleca kuriera','Termin zadania','Temat','Notatka']];
+    const rows = [['Klient','NIP','Adres sklepu','Telefon sklepu','Telefon dodatkowy','Zadanie','Ilość (szt.)','Data odbioru','Biuro zleca kuriera','Termin zadania','Temat','Notatka']];
     const tasks = officeTasks(entries);
     tasks.forEach(({entry,task}) => {
       const client = directory.get(entry.client);
       rows.push([client.name,client.nip || 'Brak w kartotece',
-        officeAddress(client),client.phone,client.alt,client.rep,(isCourier(task.name) ? 'Odebrać formularze kurierem' : task.name),
+        officeAddress(client),client.phone,client.alt,(isCourier(task.name) ? 'Odebrać formularze kurierem' : task.name),
         task.quantity ?? '',task.pickup || '',task.pickup ? task.due : '',task.pickup ? '' : taskDue(entry,task),
         entry.subject || '',entry.note]);
     });
