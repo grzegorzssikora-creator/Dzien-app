@@ -93,6 +93,14 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 .outcome-options input[type=radio]{flex:none;width:21px;height:21px;margin:0}
 .outcome-options label:has(input:checked){background:var(--pp-selected);border-color:var(--pp-accent)}
 .outcome-options label:has(input:focus-visible){outline:2px solid var(--pp-accent);outline-offset:2px}
+#contact-tasks{margin-block:0 12px}
+#contact-tasks summary,#task-options .contact-task{box-sizing:border-box;min-height:54px;padding:12px;border:1px solid var(--dzien-line);border-radius:9px;background:var(--dzien-card);font-weight:650;cursor:pointer}
+#contact-tasks summary{align-content:center;background:var(--dzien-soft)}
+#contact-tasks[open] summary{margin-bottom:8px}
+#task-options .contact-task{display:flex;align-items:center;gap:12px;margin:0 0 8px;line-height:1.35}
+#task-options .contact-task input{flex:none;width:21px;height:21px;margin:0}
+#task-options .contact-task:has(input:checked){background:var(--pp-selected);border-color:var(--pp-accent)}
+#task-options .contact-task:has(input:focus-visible){outline:2px solid var(--pp-accent);outline-offset:2px}
 #summary .metric,#office-summary .metric{text-align:left;color:inherit;min-height:48px}
 #summary .metric[aria-pressed=true],#office-summary .metric[aria-pressed=true]{border-color:var(--pp-accent);background:var(--pp-selected)}
 .office-report{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
@@ -1174,7 +1182,7 @@ options('rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
 options('report-rep',[...new Set(clients.map(c => c.rep))].sort(),'Wszyscy');
 byId('package').value = 'Premium+';
 byId('card-quantity-field').insertAdjacentHTML('beforebegin',taskNames.map((name,index) =>
-  '<label><input type="checkbox" name="task" value="'+index+'"> '+escape(taskLabel({name}))+'</label>').join(''));
+  '<label class="contact-task"><input type="checkbox" name="task" value="'+index+'"> '+escape(taskLabel({name}))+'</label>').join(''));
 const callbackCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(callback)+'"]');
 updateContactOutcomes();
 const promotionCheckbox = byId('task-options').querySelector('input[value="'+taskNames.indexOf(promotionTask)+'"]');
