@@ -829,7 +829,7 @@ function returnToList() {
 function closeCard() {
   const origin = cardOrigin;
   showClientList();
-  view(origin);
+  view(origin, true);
 }
 window.premiumOpenClient = id => {
   if (!directory.has(id) || directory.get(id).archived) return false;
@@ -986,6 +986,9 @@ function renderSixDaySummary() {
     }).join('') || '<p>Brak prób telefonu w tym okresie.</p>');
 }
 let reportArea = 'all';
+let reportDetail = false;
+let currentReportExport = null;
+let reportExportRequest = 0;
 const reportAreas = [
   ['all','Wpisy',() => true],
   ['clients','Klienci',() => true,rows => new Set(rows.map(entry => storeId(entry.client))).size],
@@ -1008,15 +1011,16 @@ byId('report-view').addEventListener('click',event => {
   if (!button) return;
   chooseReportArea(button.dataset.reportArea);
 });
-byId('report-return').onclick = () => chooseReportArea('all');
-function chooseReportArea(key) {
+byId('report-return').onclick = () => chooseReportArea('all', false);
+function chooseReportArea(key, detail = true) {
   reportArea = key;
+  reportDetail = detail;
   resetReportExport();
   renderReport();
-  const focus = key === 'office' ? byId('report-area-title')
+  const focus = detail ? byId('report-area-title')
     : byId('report-view').querySelector('[data-report-area="'+key+'"]');
   focus?.focus({preventScroll:true});
-  if (key === 'office' || key === 'all') window.scrollTo(0,0);
+  window.scrollTo(0,0);
 }
 function renderReport() {
   renderSixDaySummary();
@@ -1041,8 +1045,8 @@ function renderReport() {
   byId('summary').innerHTML = metricButtons(metrics);
   byId('office-summary').innerHTML = metricButtons(office);
   const officeArea = office.find(([key]) => key === reportArea);
-  byId('report-overview').hidden = Boolean(officeArea);
-  byId('report-return').hidden = !officeArea;
+  byId('report-overview').hidden = reportDetail;
+  byId('report-return').hidden = !reportDetail;
   byId('report-area-title').textContent = (officeArea || metrics.find(([key]) => key === reportArea))[1];
   byId('csv').textContent = officeArea ? 'Pobierz raport dla biura (Excel)'
     : reportArea === 'all' ? 'Pobierz raport Excel' : 'Pobierz wybrany obszar w Excelu';
@@ -1074,8 +1078,13 @@ function renderReport() {
         }).join('<br>')+'</td><td><button type="button" data-edit-contact="'+escape(entry.id)+'">Edytuj</button></td></tr>';
     }).join('')+'</tbody></table>' : '<p class="muted">Brak wpisów w wybranym zakresie.</p>';
 }
-function view(name) {
-  if (name === 'report' && currentView !== 'report') beforeReport = currentView;
+function view(name, preserveReport = false) {
+  if (name === 'report' && currentView !== 'report' && !preserveReport) {
+    beforeReport = currentView;
+    reportArea = 'all';
+    reportDetail = false;
+    resetReportExport();
+  }
   currentView = name;
   document.documentElement.classList.toggle('report-only', name === 'report');
   window.parent.DzienPremium?.reportMode(name === 'report');
@@ -1088,7 +1097,10 @@ function view(name) {
   if (name === 'tasks') renderTasks();
   if (name === 'key') renderKeyAccounts();
 }
-window.premiumCloseReport = () => switchView(beforeReport);
+window.premiumCloseReport = () => {
+  if (reportDetail) chooseReportArea('all', false);
+  else switchView(beforeReport);
+};
 
 function returnToContact(id) {
   if (!directory.has(id) || directory.get(id).archived) return;
@@ -1371,7 +1383,7 @@ byId('contact-form').onsubmit = async event => {
     if (saved) {
       lastDraft = undefined;
       if (selected === owner) {
-        returnToContact(owner);
+        switchView('client');
       }
       renderEntries();
       const recipient = directory.get(entry.client).name;
@@ -1379,7 +1391,6 @@ byId('contact-form').onsubmit = async event => {
         (entry.channel === 'Telefon' && entry.outcome === 'Nie odebrał' ? 'Zapisano próbę telefonu: '+recipient+'. '+followUpLabel(entry)+'.' :
         entry.channel === 'Wizyta' ? 'Zapisano wizytę: '+recipient+'.' : 'Zapisano kontakt: '+recipient+'.');
       message(feedback);
-      if (selected === owner) contactSaveStatus(feedback);
     } else if (selected === owner) {
       contactSaveStatus('Nie udało się zapisać kontaktu. Dane formularza są nadal dostępne. Spróbuj ponownie.', true);
     }
@@ -1480,8 +1491,6 @@ byId('tasks-list').onchange = toggleTask;
 function reportTaskLabel(task) {
   return taskLabel(task)+(task.pickup && task.due ? ' · Biuro zleca '+task.due : '');
 }
-let currentReportExport = null;
-let reportExportRequest = 0;
 function showReportExportStatus(text) {
   const status = byId('report-export-status');
   status.textContent = text;

@@ -1,6 +1,6 @@
 // Praca bez internetu: najpierw sieć (żeby zawsze była najnowsza wersja), a bez sieci kopia z pamięci.
-const CACHE = 'dzien-v22';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './premium/host.js?v=22', './vendor/xlsx-0.20.3.min.js'];
+const CACHE = 'dzien-v23';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './premium/host.js?v=23', './vendor/xlsx-0.20.3.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
