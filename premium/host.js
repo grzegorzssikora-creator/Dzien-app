@@ -93,6 +93,7 @@
 
   function frameScript() {
     window.fetch = window.parent.DzienPremium.fetch;
+    window.premiumLocalStore = true;
     window.premiumNavigate = path => window.parent.DzienPremium.navigate(path);
     window.premiumReload = () => window.parent.DzienPremium.navigate();
     window.parent.DzienPremium.bindSwipeBack(document, () => window.parent.DzienPremium.swipeBack());

@@ -199,6 +199,7 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 </fieldset>
 <label><span>Termin zadań (opcjonalnie)</span><input id="due" type="date"></label>
 <button class="primary" type="submit">Zapisz kontakt</button>
+<p id="contact-save-status" role="status" hidden></p>
 </form>
 <section class="history"><h3>Historia kontaktów</h3><div id="history"></div></section>
 </div>
@@ -212,7 +213,18 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <label><span>Pakiet</span><select id="report-package"></select></label>
 <label><span>Przedstawiciel</span><select id="report-rep"></select></label>
 </div>
-<div class="bar"><button class="primary" id="csv">Pobierz raport Excel</button></div>
+<div class="bar">
+<button type="button" id="report-return" hidden>Wróć do zestawienia</button>
+<button type="button" class="primary" id="csv">Pobierz raport Excel</button>
+</div>
+<p id="report-export-status" role="status" hidden></p>
+<div id="report-export-actions" class="bar" hidden>
+<a id="report-file" class="nav-link" download>Zapisz plik XLSX</a>
+<button id="report-share" type="button" hidden>Udostępnij Excel</button>
+<button id="report-copy" type="button">Kopiuj dane do Excela</button>
+</div>
+<textarea id="report-copy-text" aria-label="Dane do skopiowania do Excela" readonly hidden></textarea>
+<div id="report-overview">
 <div id="summary" class="metrics" aria-label="Obszary raportu"></div>
 <h3>Raport dla biura</h3>
 <div id="office-summary" class="metrics" aria-label="Zadania dla biura"></div>
@@ -223,7 +235,8 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <summary id="missed-report-summary">Nieodebrane do ponowienia</summary>
 <div id="missed-report-details"></div>
 </details>
-<h3 id="report-area-title"></h3>
+</div>
+<h3 id="report-area-title" tabindex="-1"></h3>
 <div id="report-rows" class="tablewrap"></div>
 </section>
 <footer>
@@ -318,6 +331,7 @@ let entries = [];
 let selected = null;
 let writable = true;
 const synchronized = document.querySelector('main').dataset.sync === 'on';
+const localStore = window.premiumLocalStore === true;
 byId('workbook-link').hidden = !synchronized;
 byId('catalog-add').hidden = !synchronized;
 let revision = -1;
@@ -374,7 +388,8 @@ async function requestHistory(command) {
   }
   syncAvailable = true;
   showNetworkStatus();
-  byId('save-mode').textContent = 'Wspólny zapis na telefonie i komputerze. Otwórz ten sam link na obu urządzeniach.';
+  byId('save-mode').textContent = localStore ? 'Dane zapisują się w Dniu na tym urządzeniu.'
+    : 'Wspólny zapis na telefonie i komputerze. Otwórz ten sam link na obu urządzeniach.';
   return data;
 }
 function pendingContacts() {
@@ -396,9 +411,10 @@ function isPendingContact(entry) {
 function showNetworkStatus() {
   const label = byId('network-message');
   const pending = pendingContacts().length;
-  label.hidden = !synchronized || (navigator.onLine && syncAvailable && pending === 0);
+  const onlineOrLocal = localStore || navigator.onLine;
+  label.hidden = !synchronized || (onlineOrLocal && syncAvailable && pending === 0);
   label.textContent = [
-    !navigator.onLine ? 'Brak internetu.' : !syncAvailable ? 'Brak połączenia ze wspólną historią.' : '',
+    !onlineOrLocal ? 'Brak internetu.' : !syncAvailable ? (localStore ? 'Historia na tym urządzeniu jest chwilowo niedostępna.' : 'Brak połączenia ze wspólną historią.') : '',
     pending ? 'Kontakty do synchronizacji: '+pending+'.' : ''
   ].filter(Boolean).join(' ');
 }
@@ -421,7 +437,7 @@ async function syncPendingContacts() {
 }
 async function refreshHistory() {
   if (!synchronized || refreshPending) return;
-  if (!navigator.onLine) { showNetworkStatus(); return; }
+  if (!localStore && !navigator.onLine) { showNetworkStatus(); return; }
   refreshPending = true;
   try {
     await requestHistory();
@@ -439,15 +455,16 @@ async function save(command, localChange) {
   if (!synchronized) return store(localChange) ? {} : null;
   writesInFlight++;
   try {
-    if (command.operation === 'add' && !navigator.onLine) return queueContact(command.entry);
+    if (command.operation === 'add' && !localStore && !navigator.onLine) return queueContact(command.entry);
     return await requestHistory(command);
   } catch (error) {
-    if (command.operation === 'add' && (error.retryable || error instanceof TypeError ||
+    if (!localStore && command.operation === 'add' && (error.retryable || error instanceof TypeError ||
         ['TimeoutError','AbortError'].includes(error.name))) {
       syncAvailable = false;
       try { return queueContact(command.entry); } catch { /* Leave the form open if storage is unavailable. */ }
     }
-    message('Nie potwierdzono zapisu. Sprawdź połączenie i spróbuj ponownie.');
+    message(localStore ? 'Nie udało się zapisać kontaktu w pamięci urządzenia.'
+      : 'Nie potwierdzono zapisu. Sprawdź połączenie i spróbuj ponownie.');
     return null;
   } finally {
     writesInFlight--;
@@ -989,10 +1006,18 @@ function officeTasks(entries) {
 byId('report-view').addEventListener('click',event => {
   const button = event.target.closest('[data-report-area]');
   if (!button) return;
-  reportArea = button.dataset.reportArea;
-  renderReport();
-  byId('report-view').querySelector('[data-report-area="'+reportArea+'"]').focus();
+  chooseReportArea(button.dataset.reportArea);
 });
+byId('report-return').onclick = () => chooseReportArea('all');
+function chooseReportArea(key) {
+  reportArea = key;
+  resetReportExport();
+  renderReport();
+  const focus = key === 'office' ? byId('report-area-title')
+    : byId('report-view').querySelector('[data-report-area="'+key+'"]');
+  focus?.focus({preventScroll:true});
+  if (key === 'office' || key === 'all') window.scrollTo(0,0);
+}
 function renderReport() {
   renderSixDaySummary();
   const missed = pendingCalls(reportScope()).filter(entry => !directory.get(entry.client).keyPartner);
@@ -1016,8 +1041,11 @@ function renderReport() {
   byId('summary').innerHTML = metricButtons(metrics);
   byId('office-summary').innerHTML = metricButtons(office);
   const officeArea = office.find(([key]) => key === reportArea);
+  byId('report-overview').hidden = Boolean(officeArea);
+  byId('report-return').hidden = !officeArea;
   byId('report-area-title').textContent = (officeArea || metrics.find(([key]) => key === reportArea))[1];
-  byId('csv').textContent = reportArea === 'all' ? 'Pobierz raport Excel' : 'Pobierz wybrany obszar w Excelu';
+  byId('csv').textContent = officeArea ? 'Pobierz raport dla biura (Excel)'
+    : reportArea === 'all' ? 'Pobierz raport Excel' : 'Pobierz wybrany obszar w Excelu';
   if (officeArea) {
     const tasks = officeTasks(all);
     byId('csv').disabled = !tasks.length;
@@ -1155,6 +1183,7 @@ function updateContactOutcomes() {
   byId('contact-form').querySelector('button[type=submit]').textContent = visit ? 'Zapisz wizytę' : 'Zapisz kontakt';
 }
 function resetContactForm() {
+  contactSaveStatus('');
   contactDirty = false;
   byId('contact-form').reset();
   byId('visit-store').value = '';
@@ -1191,7 +1220,10 @@ if (synchronized) {
 renderList();
 ['search','package','queue','call-age','phone-filter'].forEach(id => byId(id).addEventListener('input',renderList));
 byId('rep').addEventListener('input',renderList);
-['from','to','report-package','report-rep'].forEach(id => byId(id).addEventListener('input',renderReport));
+['from','to','report-package','report-rep'].forEach(id => byId(id).addEventListener('input', () => {
+  resetReportExport();
+  renderReport();
+}));
 document.querySelectorAll('button[data-view]').forEach(button => {
   button.onclick = () => switchView(button.dataset.view);
 });
@@ -1295,6 +1327,21 @@ byId('edit-contact-form').onsubmit = async event => {
     button.disabled = false;
   }
 };
+function contactSaveStatus(text, error = false) {
+  const status = byId('contact-save-status');
+  status.textContent = text;
+  status.hidden = !text;
+  status.setAttribute('role', error ? 'alert' : 'status');
+}
+byId('contact-form').addEventListener('invalid', event => {
+  const field = event.target;
+  const text = field.name === 'outcome-choice' ? 'Wybierz wynik kontaktu powyżej.'
+    : field.id === 'when' ? 'Sprawdź datę i godzinę kontaktu.'
+    : field.id === 'card-quantity' ? 'Podaj liczbę kart z formularzami.'
+    : field.id === 'courier-pickup' ? 'Wybierz datę odbioru formularzy.'
+    : 'Sprawdź zaznaczone pola przed zapisaniem.';
+  contactSaveStatus(text, true);
+}, true);
 byId('contact-form').onsubmit = async event => {
   event.preventDefault();
   if (contactPending) return;
@@ -1313,10 +1360,11 @@ byId('contact-form').onsubmit = async event => {
     lastDraft = {content:draft,id:crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
   }
   entry.id = lastDraft.id;
-  if (!validEntry(entry)) { message('Sprawdź datę, wynik kontaktu i liczbę kart.'); return; }
+  if (!validEntry(entry)) { contactSaveStatus('Sprawdź datę, wynik kontaktu i liczbę kart.', true); return; }
   const button = event.currentTarget.querySelector('button[type=submit]');
   contactPending = true;
   button.disabled = true;
+  contactSaveStatus('Zapisuję kontakt…');
   try {
     const saved = await save({operation:'add',entry}, current =>
       current.some(item => contactSignature(item) === contactSignature(entry)) ? current : [...current,entry]);
@@ -1327,9 +1375,13 @@ byId('contact-form').onsubmit = async event => {
       }
       renderEntries();
       const recipient = directory.get(entry.client).name;
-      message(saved.pending ? 'Zapisano na tym urządzeniu, do synchronizacji: '+recipient+'.' :
+      const feedback = saved.pending ? 'Zapisano na tym urządzeniu, do synchronizacji: '+recipient+'.' :
         (entry.channel === 'Telefon' && entry.outcome === 'Nie odebrał' ? 'Zapisano próbę telefonu: '+recipient+'. '+followUpLabel(entry)+'.' :
-        entry.channel === 'Wizyta' ? 'Zapisano wizytę: '+recipient+'.' : 'Zapisano kontakt: '+recipient+'.'));
+        entry.channel === 'Wizyta' ? 'Zapisano wizytę: '+recipient+'.' : 'Zapisano kontakt: '+recipient+'.');
+      message(feedback);
+      if (selected === owner) contactSaveStatus(feedback);
+    } else if (selected === owner) {
+      contactSaveStatus('Nie udało się zapisać kontaktu. Dane formularza są nadal dostępne. Spróbuj ponownie.', true);
     }
   } finally {
     contactPending = false;
@@ -1428,7 +1480,59 @@ byId('tasks-list').onchange = toggleTask;
 function reportTaskLabel(task) {
   return taskLabel(task)+(task.pickup && task.due ? ' · Biuro zleca '+task.due : '');
 }
+let currentReportExport = null;
+let reportExportRequest = 0;
+function showReportExportStatus(text) {
+  const status = byId('report-export-status');
+  status.textContent = text;
+  status.hidden = !text;
+}
+function resetReportExport() {
+  reportExportRequest++;
+  if (currentReportExport) URL.revokeObjectURL(currentReportExport.url);
+  currentReportExport = null;
+  byId('report-export-actions').hidden = true;
+  byId('report-copy-text').hidden = true;
+  byId('report-file').removeAttribute('href');
+  byId('csv').removeAttribute('aria-busy');
+  showReportExportStatus('');
+}
+function reportTabSeparated(rows) {
+  return rows.map(row => row.map(value => {
+    const text = String(value).replace(/[\t\r\n]+/g,' ');
+    return typeof value === 'string' && /^\s*[=+@-]/.test(text) ? "'" + text : text;
+  }).join('\t')).join('\n');
+}
+byId('report-copy').onclick = async () => {
+  if (!currentReportExport) return;
+  const text = reportTabSeparated(currentReportExport.rows);
+  try {
+    await navigator.clipboard.writeText(text);
+    showReportExportStatus('Skopiowano dane. Wklej je do pierwszej komórki w Excelu.');
+  } catch {
+    const field = byId('report-copy-text');
+    field.value = text;
+    field.hidden = false;
+    field.focus();
+    field.select();
+    showReportExportStatus('Zaznacz dane, wybierz Kopiuj i wklej je do Excela.');
+  }
+};
+byId('report-share').onclick = async () => {
+  if (!currentReportExport) return;
+  try {
+    const {file} = currentReportExport;
+    await navigator.share({files:[file],title:file.name});
+  } catch (error) {
+    if (error.name !== 'AbortError') showReportExportStatus('Wybierz Zapisz plik XLSX albo Kopiuj dane do Excela.');
+  }
+};
 async function downloadReport(rows,area) {
+  if (rows.length <= 1) return;
+  resetReportExport();
+  const request = reportExportRequest;
+  byId('csv').setAttribute('aria-busy','true');
+  showReportExportStatus('Przygotowuję plik Excel…');
   try {
     const response = await fetch('/api/report.xlsx',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})
@@ -1437,9 +1541,25 @@ async function downloadReport(rows,area) {
       throw new Error('Eksport niedostępny');
     }
     const workbook = await response.blob();
-    download('Raport-'+area+'-'+timestamp().slice(0,10)+'.xlsx',workbook,workbook.type);
+    if (request !== reportExportRequest) return;
+    const name = 'Raport-'+area+'-'+timestamp().slice(0,10)+'.xlsx';
+    const file = new File([workbook],name,{type:workbook.type});
+    const url = URL.createObjectURL(file);
+    currentReportExport = {file,url,rows};
+    const save = byId('report-file');
+    save.href = url;
+    save.download = name;
+    byId('report-export-actions').hidden = false;
+    byId('report-share').hidden = !navigator.canShare?.({files:[file]});
+    const native = window.parent.Capacitor?.isNativePlatform?.();
+    showReportExportStatus(native
+      ? 'Raport gotowy. Wybierz Zapisz plik XLSX lub skopiuj dane do Excela.'
+      : 'Raport gotowy. Jeśli pobieranie nie ruszyło, wybierz Zapisz plik XLSX.');
+    if (!native) save.click();
   } catch {
-    message('Nie udało się pobrać raportu Excel. Sprawdź połączenie i spróbuj ponownie.');
+    if (request === reportExportRequest) showReportExportStatus('Nie udało się przygotować raportu Excel. Spróbuj ponownie.');
+  } finally {
+    if (request === reportExportRequest) byId('csv').removeAttribute('aria-busy');
   }
 }
 byId('csv').onclick = () => {
