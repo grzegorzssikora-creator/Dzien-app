@@ -167,22 +167,61 @@
               const saved = await plugins.Filesystem.writeFile({path:file.name,data,directory:'CACHE'});
               await plugins.Share.share({title:file.name,files:[saved.uri]});
             } catch (error) {
-              if (error.name !== 'AbortError') status.textContent = 'Nie udało się otworzyć menu systemowego. Spróbuj pobrać plik bezpośrednio.';
+              if (error.name !== 'AbortError') {
+                status.textContent = 'Nie udało się otworzyć menu systemowego. Spróbuj pobrać plik bezpośrednio.';
+                return false;
+              }
             }
           };
           const touch = parent.matchMedia('(pointer: coarse)').matches;
           const useSystemMenu = (native || touch) && (canShare || nativeShare);
+          const standalone = parent.matchMedia('(display-mode: standalone)').matches || parent.navigator.standalone;
+          const showSaveDialog = () => {
+            const doc = parent.document;
+            const dialog = doc.createElement('dialog');
+            dialog.style.cssText = 'max-width:min(28rem,90vw);border:1px solid var(--line);border-radius:1rem;padding:1rem;background:var(--card);color:var(--ink)';
+            const title = doc.createElement('h2');
+            title.textContent = 'Zapisz trasówkę XLSX';
+            title.id = 'route-save-title';
+            dialog.setAttribute('aria-labelledby',title.id);
+            const downloadLink = doc.createElement('a');
+            downloadLink.href = url;
+            downloadLink.download = file.name;
+            downloadLink.textContent = 'Pobierz plik XLSX';
+            downloadLink.style.cssText = 'display:block;padding:.75rem;color:inherit';
+            const message = doc.createElement('p');
+            message.setAttribute('role','status');
+            const shareButton = doc.createElement('button');
+            shareButton.textContent = 'Otwórz menu systemowe';
+            shareButton.hidden = !useSystemMenu;
+            shareButton.onclick = async () => {
+              message.textContent = '';
+              if (await shareWorkbook() === false) message.textContent = status.textContent;
+            };
+            const close = doc.createElement('button');
+            close.textContent = 'Zamknij';
+            close.onclick = () => dialog.close();
+            dialog.append(title,shareButton,downloadLink,message,close);
+            dialog.addEventListener('close',() => {
+              dialog.remove();
+              save.focus();
+            },{once:true});
+            window.addEventListener('pagehide',() => dialog.remove(),{once:true});
+            doc.body.append(dialog);
+            dialog.showModal();
+          };
           if (useSystemMenu) share.textContent = 'Pobierz plik bezpośrednio';
           save.onclick = event => {
             event.preventDefault();
-            if (useSystemMenu) shareWorkbook();
+            if (standalone) showSaveDialog();
+            else if (useSystemMenu) shareWorkbook();
             else saveDownload();
           };
           share.onclick = useSystemMenu ? saveDownload : shareWorkbook;
-          status.textContent = useSystemMenu
+          status.textContent = useSystemMenu && !standalone
             ? 'Wybierz, gdzie zapisać trasówkę, w menu systemowym.'
             : 'Trasówka gotowa do zapisania.';
-          if (!canShare && !native && !touch) save.click();
+          if (!standalone && !canShare && !native && !touch) save.click();
         }).catch(error => {
           status.textContent = error.message || 'Nie udało się przygotować trasówki. Spróbuj ponownie.';
         }).finally(() => {
