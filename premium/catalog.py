@@ -323,6 +323,67 @@ class Catalog:
         book.close()
         return {'count': len(points)}
 
+    def import_missing_phones(self, command, document, match, clients):
+        rows = command.get('rows')
+        if not isinstance(rows, list) or not rows or len(rows) > 4000:
+            raise ValueError('Nieprawidłowa liczba wierszy w arkuszu.')
+
+        def identity(name, city, address_text):
+            return name_token(name), norm(city), norm(address_text or city)
+
+        imported = defaultdict(set)
+        for row in rows:
+            if not isinstance(row, list) or len(row) != 23:
+                raise ValueError('Nieprawidłowy wiersz trasówki.')
+            _, *cells = row
+            if clean(cells[7]).casefold() not in ('klient premium+', 'premium+'):
+                continue
+            phone = clean(cells[14])
+            if phone and phone_valid(phone):
+                key = identity(cells[5] or cells[6], cells[12], row_address(cells))
+                imported[key].add(phone)
+
+        active = defaultdict(list)
+        for client in clients:
+            if client.get('archived') or client.get('callStoreId') or client['package'] != 'Premium+':
+                continue
+            key = identity(client['name'], client['city'], client['address'])
+            active[key].append(client)
+
+        changes = []
+        book = openpyxl.load_workbook(self.workbook)
+        try:
+            for key, phones in imported.items():
+                points = active.get(key, [])
+                if len(points) != 1 or len(phones) != 1:
+                    continue
+                client = points[0]
+                members = members_for(clients, client['id'])
+                if client['phone'] or any(member['phone'] for member in members):
+                    continue
+                phone, = phones
+                sources = base_matches(book, members)
+                if any(clean(row[14].value) for row in sources):
+                    continue
+                regional = [(row, regional_matches(book, row)) for row in sources]
+                changes.append({'action':'phone','name':client['name'],'city':client['city'],
+                                'address':client['address'],'phone':phone})
+                if command['operation'] == 'phones-preview':
+                    continue
+                for row, matching_rows in regional:
+                    for region_row in matching_rows:
+                        change_cells(region_row, {7: ' / '.join(filter(None, [phone, clean(row[15].value)]))})
+                    change_cells(row, {14: phone})
+                update_call_sheet(book, members, {**client, 'phone': phone})
+                for member in members:
+                    member['phone'] = phone
+            if command['operation'] == 'phones-apply' and changes:
+                encoded = json.dumps(clients, ensure_ascii=False).replace('<', '\\u003c')
+                self.commit(document[:match.start(2)] + encoded + document[match.end(2):], book, [])
+        finally:
+            book.close()
+        return {'changes': changes}
+
     def import_commands(self, rows, clients):
         if not isinstance(rows, list) or not rows or len(rows) > 4000:
             raise ValueError('Nieprawidłowa liczba wierszy w arkuszu.')
@@ -425,6 +486,8 @@ class Catalog:
         document,match,clients=self.read()
         check_version(document,command.get('version'))
         op=command['operation']
+        if op in ('phones-preview', 'phones-apply'):
+            return self.import_missing_phones(command, document, match, clients)
         if op in ('import-preview', 'import-apply'):
             return self.import_route(command, document, clients)
         importing = op == 'import-add'
