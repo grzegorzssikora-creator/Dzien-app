@@ -118,6 +118,11 @@
     window.premiumLocalStore = true;
     window.premiumNavigate = path => window.parent.DzienPremium.navigate(path);
     window.premiumReload = () => window.parent.DzienPremium.navigate();
+    const premiumCloud = window.parent.DzienPremium;
+    document.addEventListener('DOMContentLoaded',() => {
+      document.getElementById('premium-cloud-status').textContent = premiumCloud.cloudStatus;
+      document.getElementById('premium-cloud-sync').onclick = () => premiumCloud.syncAccount(true);
+    },{once:true});
     window.parent.DzienPremium.bindSwipeBack(document, () => window.parent.DzienPremium.swipeBack());
     const armBack = () => window.parent.DzienPremium.armBack?.();
     document.addEventListener('pointerup', armBack, true);
@@ -200,6 +205,81 @@
       ['--dzien-scheme', theme.colorScheme === 'dark' ? 'dark' : 'light'],
     ];
   }
+  let cloudSyncing = false;
+  let cloudTimer;
+  let cloudStatus = '';
+  function showCloudStatus(text) {
+    cloudStatus = text;
+    const field = frame?.contentDocument?.getElementById('premium-cloud-status');
+    if (field) field.textContent = text;
+  }
+  async function syncAccount(explicit = false) {
+    if (cloudSyncing) return false;
+    const currentFrame = frame?.isConnected ? frame : null;
+    if (currentFrame?.contentWindow.premiumCanSync?.() === false) {
+      if (explicit) showCloudStatus('Zamknij kartę klienta lub formularz przed synchronizacją.');
+      return false;
+    }
+    cloudSyncing = true;
+    try {
+      const account = await window.DzienPremium.account?.();
+      if (!account) {
+        if (explicit) showCloudStatus('Zaloguj się do Dnia, aby synchronizować Premium Plus.');
+        return false;
+      }
+      const state = await request({type:'cloud-state'});
+      const {binding,bytes,digest} = state;
+      if (binding && binding.uid !== account.uid && bytes) {
+        showCloudStatus('Ta kartoteka jest przypisana do innego konta Dnia.');
+        return false;
+      }
+      if (!explicit && bytes && !binding) {
+        showCloudStatus('Aby połączyć tę kartotekę z kontem, wybierz „Synchronizuj Premium Plus”.');
+        return false;
+      }
+      const remote = await account.read();
+      if (!account.active()) return false;
+      const bind = (revision,hash) => ({uid:account.uid,revision,digest:hash});
+      if (remote?.digest === digest) {
+        if (binding?.revision !== remote.revision) {
+          await request({type:'cloud-bind',binding:bind(remote.revision,digest)});
+        }
+      } else if (remote && (!bytes || (binding && binding.digest === digest))) {
+        if (currentFrame?.contentWindow.premiumCanSync?.() === false) return false;
+        currentFrame?.contentWindow.premiumPreserveSyncView?.();
+        await request({type:'cloud-restore',bytes:remote.bytes,expectedDigest:digest,
+          binding:bind(remote.revision,remote.digest)});
+        showCloudStatus('Pobrano kartotekę Premium Plus z konta Dnia.');
+        if (currentFrame?.isConnected && currentFrame === frame) await showFrame();
+        return true;
+      } else if (bytes && ((!remote && explicit && !binding) ||
+          (remote && binding && binding.revision === remote.revision))) {
+        const revision = await account.write(remote?.revision || 0,state);
+        await request({type:'cloud-bind',binding:bind(revision,digest)});
+      } else if (bytes) {
+        showCloudStatus('Różne wersje kartoteki w chmurze i na tym urządzeniu. Zapisz lokalną kopię ZIP przed uzgodnieniem danych.');
+        return false;
+      } else return false;
+      showCloudStatus('Premium Plus jest zsynchronizowane z kontem Dnia.');
+    } catch (error) {
+      showCloudStatus(error.code === 'permission-denied' ?
+        'Chmura Premium Plus nie jest jeszcze skonfigurowana.' :
+        error.message || 'Nie udało się połączyć Premium Plus z chmurą.');
+    } finally { cloudSyncing = false; }
+    return false;
+  }
+  function scheduleCloudSync() {
+    clearInterval(cloudTimer);
+    cloudTimer = setInterval(() => {
+      if (frame?.isConnected && !document.hidden) syncAccount();
+      else clearInterval(cloudTimer);
+    }, 30000);
+  }
+  window.addEventListener('online',() => { if (frame?.isConnected) syncAccount(); });
+  document.addEventListener('visibilitychange',() => {
+    if (!document.hidden && frame?.isConnected) syncAccount();
+  });
+
   function syncTheme() {
     const root = frame?.contentDocument?.documentElement;
     if (!root || !frame.isConnected) return;
@@ -295,13 +375,15 @@
       container.classList.add('module-ready');
       container.replaceChildren(frame);
       await showFrame();
+      scheduleCloudSync();
     };
     try {
       if (await request({type: 'status'})) {
         if (pendingPhones) showPhoneUpdate();
-        else await open();
+        else { await open(); syncAccount(); }
         return;
       }
+      if (await syncAccount()) { await open(); return; }
       if (!container.isConnected) return;
       const card = document.createElement('div');
       card.className = 'card';
@@ -363,7 +445,7 @@
   const app = window.DzienPremium ||= {};
   const hadSwipeHandler = Boolean(app.bindSwipeBack);
   Object.assign(app, {
-    mount, fetch: internalFetch, download, workbookUrl, request, syncTheme, bindSwipeBack,
+    mount, fetch: internalFetch, download, workbookUrl, request, syncAccount, syncTheme, bindSwipeBack,
     back() {
       return !!(frame?.isConnected && frame.contentWindow.premiumInnerBack?.());
     },
@@ -381,6 +463,7 @@
       showFrame().catch(error => { if (frame) frame.replaceWith(document.createTextNode(error.message)); });
     },
   });
+  Object.defineProperty(app,'cloudStatus',{get:() => cloudStatus});
   if (!hadSwipeHandler && app.swipeBack) bindSwipeBack(document, app.swipeBack);
   mount(document.getElementById('premiumHost'));
 })();
