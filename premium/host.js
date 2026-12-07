@@ -56,22 +56,6 @@
     return new File([blob], name, {type: blob.type});
   }
 
-  function workbookUrl(file) {
-    const worker = navigator.serviceWorker?.controller;
-    if (!worker || !window.crypto?.randomUUID) return Promise.resolve('');
-    return new Promise(resolve => {
-      const channel = new MessageChannel();
-      const finish = url => {
-        channel.port1.close();
-        clearTimeout(timeout);
-        resolve(url);
-      };
-      const timeout = setTimeout(() => finish(''), 3000);
-      channel.port1.onmessage = event => finish(event.data?.url || '');
-      worker.postMessage({type:'dzien-workbook',ticket:crypto.randomUUID(),file},[channel.port2]);
-    });
-  }
-
   function bindSwipeBack(doc, back) {
     let start;
     const windowForDocument = doc.defaultView;
@@ -148,13 +132,21 @@
         const oldUrl = save.getAttribute('href');
         if (oldUrl?.startsWith('blob:')) parent.URL.revokeObjectURL(oldUrl);
         save.removeAttribute('href');
-        parent.DzienPremium.download(path,'Trasowka.xlsx').then(async file => {
-          const directUrl = await parent.DzienPremium.workbookUrl(file);
-          const url = directUrl || parent.URL.createObjectURL(file);
+        parent.DzienPremium.download(path,'Trasowka.xlsx').then(file => {
+          const url = parent.URL.createObjectURL(file);
           save.href = url;
-          if (directUrl) save.removeAttribute('download');
-          else save.download = file.name;
-          if (!directUrl) window.addEventListener('pagehide',() => parent.URL.revokeObjectURL(url),{once:true});
+          save.download = file.name;
+          window.addEventListener('pagehide',() => parent.URL.revokeObjectURL(url),{once:true});
+          save.onclick = event => {
+            event.preventDefault();
+            const anchor = parent.document.createElement('a');
+            anchor.href = url;
+            anchor.download = file.name;
+            anchor.hidden = true;
+            parent.document.body.append(anchor);
+            anchor.click();
+            anchor.remove();
+          };
           const canShare = parent.navigator.canShare?.({files:[file]});
           const native = parent.Capacitor?.isNativePlatform?.();
           const plugins = native ? parent.Capacitor.Plugins : null;
@@ -440,7 +432,7 @@
   const app = window.DzienPremium ||= {};
   const hadSwipeHandler = Boolean(app.bindSwipeBack);
   Object.assign(app, {
-    mount, fetch: internalFetch, download, workbookUrl, request, syncAccount, syncTheme, bindSwipeBack,
+    mount, fetch: internalFetch, download, request, syncAccount, syncTheme, bindSwipeBack,
     back() {
       return !!(frame?.isConnected && frame.contentWindow.premiumInnerBack?.());
     },
