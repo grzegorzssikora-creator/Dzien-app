@@ -633,7 +633,7 @@ function renderList() {
     if (canDial && recent) counts.recent++;
     if (lastAction) counts.action++;
     if (missed) counts.missed++;
-    const callback = history.some(entry => entry.tasks.some(task => task.name === 'Oddzwonić' && !task.done));
+    const callback = !missed && history.some(entry => entry.tasks.some(task => task.name === 'Oddzwonić' && !task.done));
     if (callback) counts.callback++;
     switch (queue) {
       case 'callback': return callback;
