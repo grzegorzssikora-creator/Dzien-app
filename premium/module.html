@@ -131,6 +131,11 @@ dialog{background:var(--dzien-card)}*{box-sizing:border-box}body{margin:0}header
 <a id="workbook-link" href="/pobierz-trasowke">Pobierz trasówkę Excel</a>
 <button type="button" id="route-import-open" hidden>Wczytaj zmiany z trasówki</button>
 </nav>
+<div id="workbook-actions" class="bar" hidden>
+<span id="workbook-status" role="status"></span>
+<a id="workbook-save" class="nav-link" download hidden>Zapisz trasówkę XLSX</a>
+<button id="workbook-share" type="button" hidden>Udostępnij trasówkę</button>
+</div>
 </header>
 <main data-sync="off">
 <div id="message" role="status"></div>

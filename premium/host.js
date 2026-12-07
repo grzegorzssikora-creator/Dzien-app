@@ -49,20 +49,11 @@
 
   async function download(path, fallback) {
     const response = await internalFetch(path);
-    if (!response.ok) return;
+    if (!response.ok) throw new Error('Nie udało się odczytać trasówki.');
     const blob = await response.blob();
     const name = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || fallback;
-    const file = new File([blob], name, {type: blob.type});
-    if (navigator.canShare?.({files: [file]})) {
-      try { await navigator.share({files: [file], title: name}); return; } catch (error) {
-        if (error.name === 'AbortError') return;
-      }
-    }
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url; link.download = name;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if (!blob.size || !blob.type.includes('spreadsheetml')) throw new Error('Trasówka nie jest dostępnym plikiem Excel.');
+    return new File([blob], name, {type: blob.type});
   }
 
   function bindSwipeBack(doc, back) {
@@ -117,9 +108,56 @@
       if (/^\/\?/.test(path)) {
         event.preventDefault();
         window.premiumNavigate(path);
-      } else if (/^\/(?:.*\.xlsx|pobierz-trasowke)$/.test(path)) {
+      } else if (path === '/pobierz-trasowke') {
         event.preventDefault();
-        window.parent.DzienPremium.download(path, link.download || 'Trasowka.xlsx');
+        if (link.getAttribute('aria-busy') === 'true') return;
+        const actions = document.getElementById('workbook-actions');
+        const status = document.getElementById('workbook-status');
+        const save = document.getElementById('workbook-save');
+        const share = document.getElementById('workbook-share');
+        const parent = window.parent;
+        link.setAttribute('aria-busy','true');
+        actions.hidden = false;
+        save.hidden = share.hidden = true;
+        status.textContent = 'Przygotowuję trasówkę Excel…';
+        const oldUrl = save.getAttribute('href');
+        if (oldUrl) parent.URL.revokeObjectURL(oldUrl);
+        save.removeAttribute('href');
+        parent.DzienPremium.download(path,'Trasowka.xlsx').then(file => {
+          const url = parent.URL.createObjectURL(file);
+          save.href = url;
+          save.download = file.name;
+          window.addEventListener('pagehide',() => parent.URL.revokeObjectURL(url),{once:true});
+          const canShare = parent.navigator.canShare?.({files:[file]});
+          const native = parent.Capacitor?.isNativePlatform?.();
+          const plugins = native ? parent.Capacitor.Plugins : null;
+          const nativeShare = plugins?.Filesystem?.writeFile && plugins?.Share?.share;
+          save.hidden = false;
+          share.hidden = !(canShare || nativeShare);
+          share.onclick = async () => {
+            try {
+              if (canShare) {
+                try { await parent.navigator.share({files:[file],title:file.name}); return; }
+                catch (error) { if (error.name === 'AbortError' || !nativeShare) throw error; }
+              }
+              const data = await new Promise((resolve,reject) => {
+                const reader = new parent.FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+              });
+              const saved = await plugins.Filesystem.writeFile({path:file.name,data,directory:'CACHE'});
+              await plugins.Share.share({title:file.name,files:[saved.uri]});
+            } catch (error) {
+              if (error.name !== 'AbortError') status.textContent = 'Nie udało się udostępnić pliku. Spróbuj „Zapisz trasówkę XLSX”.';
+            }
+          };
+          status.textContent = 'Trasówka gotowa do zapisania.';
+          if (!canShare && !native) save.click();
+        }).catch(error => {
+          status.textContent = error.message || 'Nie udało się przygotować trasówki. Spróbuj ponownie.';
+        }).finally(() => link.removeAttribute('aria-busy'));
+
       }
     });
   }
