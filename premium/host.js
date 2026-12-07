@@ -66,7 +66,7 @@
         clearTimeout(timeout);
         resolve(url);
       };
-      const timeout = setTimeout(() => finish(''), 800);
+      const timeout = setTimeout(() => finish(''), 3000);
       channel.port1.onmessage = event => finish(event.data?.url || '');
       worker.postMessage({type:'dzien-workbook',ticket:crypto.randomUUID(),file},[channel.port2]);
     });
