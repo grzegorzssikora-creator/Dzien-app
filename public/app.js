@@ -45,8 +45,9 @@ const pick = (name, opts, v, p) => { const s = h('select', { name, ...p }, opts.
 const time = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, mins = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
 const hours = (s, e) => h('div.two', null, F('Od', inp('start', time(s), { type: 'time', required: true })), F('Do', inp('end', time(e), { type: 'time', required: true })));
 function form(kids, send, submit, extra) {
+  const pw = [kids].flat(9).flatMap(k => k?.querySelectorAll ? [...k.querySelectorAll('[type=password]')] : []), eye = pw.length > 0 && h('label.c', null, h('input', { type: 'checkbox', onchange: e => pw.forEach(i => { i.type = e.target.checked ? 'text' : 'password'; }) }), 'Pokaż hasło');
   const err = h('p.err', { role: 'alert' }), btn = h('button.b.p', null, submit);
-  return h('form', { onsubmit: async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); f.querySelectorAll('[type=checkbox]').forEach(x => d[x.name] = x.checked); if (d.start && d.end) { d.start = mins(d.start); d.end = mins(d.end) || 1440; } err.textContent = ''; btn.disabled = true; try { await send(d); } catch (x) { err.textContent = x.message; } btn.disabled = false; } }, kids, err, h('div.end', null, extra, btn));
+  return h('form', { onsubmit: async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); f.querySelectorAll('[type=checkbox][name]').forEach(x => d[x.name] = x.checked); if (d.start && d.end) { d.start = mins(d.start); d.end = mins(d.end) || 1440; } err.textContent = ''; btn.disabled = true; try { await send(d); } catch (x) { err.textContent = x.message; } btn.disabled = false; } }, kids, eye, err, h('div.end', null, extra, btn));
 }
 const cancelB = () => h('button.b', { type: 'button', onclick: close }, 'Anuluj');
 function confirmD(title, text, label, f) { open(title, h('p', null, text), form([], async () => { await f(); close(); }, label, cancelB())); }
