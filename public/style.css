@@ -74,3 +74,4 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;min-heig
 [hidden]{display:none!important}
 @media(max-width:480px){.hb{padding-left:9px;padding-right:9px;font-size:14px}header .row,header>div{gap:5px}}
 .accs{margin-bottom:22px}.acc{flex-wrap:wrap}.acc .grow{flex:1 1 200px}.acc .row{gap:8px}.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;background:var(--pm);font-size:13px;font-weight:650}
+.adml{margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}.adml .b{width:100%}

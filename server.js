@@ -64,6 +64,7 @@ const opened = s => must(s.op || !paused(s.team), 'Dostęp Waszej firmy jest wst
 const isOp = rq => { const k = opSid(rq); return !!k && !!one('SELECT 1 FROM opsessions WHERE token=? AND exp>?', sha(k), Date.now()); };
 const opLogin = c => { const k = rnd(), sec = c.rq.headers['x-forwarded-proto']?.split(',')[0] === 'https' ? '; Secure' : ''; run('INSERT INTO opsessions(token,exp) VALUES(?,?)', sha(k), Date.now() + 7 * DAY); c.res.setHeader('Set-Cookie', `op=${k}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${sec}`); };
 const clientOf = id => { const t = Number.isInteger(id) && one('SELECT * FROM teams WHERE id=? AND client=id', id); must(t, 'Nie ma takiej firmy', 404); return t; };
+const opMail = () => one("SELECT v FROM settings WHERE k='opmail'")?.v || '', setMail = v => run("INSERT INTO settings VALUES('opmail',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", mailOf(v));
 const personOf = b => { must(Number.isInteger(b.team) && Number.isInteger(b.user) && one('SELECT 1 FROM teams WHERE id=?', b.team), 'Złe dane'); const u = team.people(b.team).find(x => x.id === b.user); must(u, 'Nie ma takiej osoby', 404); return u; };
 const untilOf = v => { must(v === '' || (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && !isNaN(new Date(v))), 'Nieprawidłowa data'); return v; };
 const admin = s => must(team.activeUser(s.team, s.user).role === 'admin', 'To może zrobić tylko kierownik', 403);
@@ -108,6 +109,7 @@ const routes = {
   }],
   login: [0, async c => {
     const email = mailOf(c.b.email), k = ['l' + email + ip(c.rq), 'i' + ip(c.rq)]; throttle(k, 12); must(typeof c.b.password === 'string' && c.b.password.length <= 200, 'Podaj hasło');
+    if (email === opMail() && await check(c.b.password, one("SELECT v FROM settings WHERE k='operator'")?.v)) { k.forEach(x => tries.delete(x)); opLogin(c); return { op: true }; }
     const a = one('SELECT * FROM accounts WHERE email=?', email); must(await check(c.b.password, a?.pass), 'Zły e-mail lub hasło', 401); k.forEach(x => tries.delete(x));
     const t = all('SELECT * FROM members WHERE account=?', a.id).find(m => team.activeUser(m.team, m.user)); must(t, 'To konto nie należy już do żadnego zespołu', 403); login(c, a.id, t.team);
   }],
@@ -137,13 +139,13 @@ const routes = {
     must(u.protocol === 'https:' && !u.port && pushHost.test(u.hostname) && typeof s.keys?.p256dh === 'string' && typeof s.keys?.auth === 'string', 'Ta przeglądarka nie obsługuje powiadomień');
     run('INSERT OR REPLACE INTO push VALUES(?,?,?)', s.endpoint, c.s.account, JSON.stringify({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }));
   }],
-  opState: [0, c => ({ setup: !one("SELECT 1 FROM settings WHERE k='operator'"), in: isOp(c.rq), today: today(), clients: isOp(c.rq) ? all('SELECT * FROM teams WHERE client=id ORDER BY name COLLATE NOCASE').map(t => {
+  opState: [0, c => ({ setup: !one("SELECT 1 FROM settings WHERE k='operator'"), in: isOp(c.rq), email: isOp(c.rq) ? opMail() : '', today: today(), clients: isOp(c.rq) ? all('SELECT * FROM teams WHERE client=id ORDER BY name COLLATE NOCASE').map(t => {
     const own = all('SELECT id,name,seen FROM teams WHERE client=? ORDER BY id', t.id); let people = 0, accounts = 0; for (const x of own) { people += team.headcount(x.id); accounts += one('SELECT count(*) n FROM members WHERE team=?', x.id).n; }
     return { id: t.id, name: t.name, blocked: t.blocked, until: t.until, paused: paused(t.id), schedules: own.length, teams: own.map(x => ({ id: x.id, name: x.name })), people, accounts, seen: own.map(x => x.seen).sort().pop(), started: !!one('SELECT 1 FROM members WHERE team=?', t.id) };
   }) : [] })],
   opSetup: [0, async c => {
     throttle(['o' + ip(c.rq)]); must(opCode && typeof c.b.code === 'string' && sha(c.b.code) === sha(opCode), 'Ten link startowy już nie działa', 403);
-    const h = await hash(passOf(c.b.password)); must(run("INSERT OR IGNORE INTO settings VALUES('operator',?)", h).changes, 'Hasło jest już ustawione', 409); run("DELETE FROM settings WHERE k='opcode'"); opLogin(c);
+    if (c.b.email) mailOf(c.b.email); const h = await hash(passOf(c.b.password)); must(run("INSERT OR IGNORE INTO settings VALUES('operator',?)", h).changes, 'Hasło jest już ustawione', 409); if (c.b.email) setMail(c.b.email); run("DELETE FROM settings WHERE k='opcode'"); opLogin(c);
   }],
   opLogin: [0, async c => {
     const k = ['o' + ip(c.rq)]; throttle(k); must(typeof c.b.password === 'string' && c.b.password.length <= 200 && await check(c.b.password, one("SELECT v FROM settings WHERE k='operator'")?.v), 'Złe hasło', 401); tries.delete(k[0]); opLogin(c);
@@ -153,7 +155,8 @@ const routes = {
   opExit: [2, c => { run('UPDATE opsessions SET team=NULL WHERE token=?', sha(opSid(c.rq))); }],
   opPassword: [2, async c => {
     throttle(['o' + ip(c.rq)]); must(typeof c.b.old === 'string' && c.b.old.length <= 200 && await check(c.b.old, one("SELECT v FROM settings WHERE k='operator'")?.v), 'Obecne hasło się nie zgadza', 403);
-    run("UPDATE settings SET v=? WHERE k='operator'", await hash(passOf(c.b.password))); run('DELETE FROM opsessions'); opLogin(c);
+    const h = c.b.password ? await hash(passOf(c.b.password)) : null; if (c.b.email) setMail(c.b.email);
+    if (h) { run("UPDATE settings SET v=? WHERE k='operator'", h); run('DELETE FROM opsessions'); opLogin(c); }
   }],
   opAccess: [2, c => { const t = clientOf(c.b.id); return { teams: all('SELECT id,name,kind FROM teams WHERE client=? ORDER BY id', t.id).map(x => { // kto ma dostęp do grafików firmy
     const m = Object.fromEntries(all('SELECT m.user, a.email FROM members m JOIN accounts a ON a.id=m.account WHERE m.team=?', x.id).map(r => [r.user, r.email])), i = Object.fromEntries(all('SELECT user, exp FROM invites WHERE team=? AND exp>?', x.id, Date.now()).map(r => [r.user, r.exp]));
