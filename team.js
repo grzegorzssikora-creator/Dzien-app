@@ -42,6 +42,11 @@ export function create(teamId, manager, seeded) {
 export const dayOf = (teamId, date, everything, own) => work(teamId, () => { date_(date); return everything || pub_(date) ? T_('shifts').filter(s => s.date === date).sort((a, b) => a.start - b.start || a.room.localeCompare(b.room)).map(s => { const u = T_('users').find(x => x.id === s.user_id) || {}; return { name: u.name, title: u.title || '', color: u.color, visit: u.visit || 0, room: s.room, start: s.start, end: s.end, note: own ? s.note : '' }; }) : null; });
 /** Same liczby dla panelu klientów, bez wglądu w grafik. */
 export const firstAdmin = teamId => work(teamId, () => admins_()[0].id);
+/** Osoby dla panelu administratora (bez grafiku). */
+export const people = teamId => work(teamId, () => T_('users').filter(u => u.active).map(u => ({ id: u.id, name: u.name, title: u.title || '', role: u.role })));
+export const setRole = (teamId, id, role) => work(teamId, () => { const u = user_(id); must_(role === 'admin' || role === 'user', 'Zła rola'); must_(u.role !== 'admin' || role === 'admin' || admins_().length > 1, 'Musi zostać przynajmniej jeden kierownik'); put_('users', Object.assign({}, u, { role })); log_(ROOT, `${role === 'admin' ? 'Nowy kierownik' : 'Już nie kierownik'}: ${u.name}`); });
+export const note = (teamId, text) => work(teamId, () => log_(ROOT, text));
+export const NEW = { admin: { rotation: 'any', max_hours: 0 }, staff: { rotation: 'daily', max_hours: 40 }, doctors: { rotation: 'fixed', max_hours: 0 } };
 export const headcount = teamId => work(teamId, () => T_('users').filter(u => u.active).length);
 
 // ----- zapis: rekordy JSON rozdzielone numerem zespołu

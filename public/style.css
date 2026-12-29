@@ -73,3 +73,4 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;min-heig
 @media print{.wkw{display:block!important;break-inside:avoid}.seg{display:none!important}@page{size:A4 landscape;margin:8mm}header,.tools,.top .b,.note,.mine,.days,.gap,.plus,#toast,#busy{display:none!important}main{padding:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.wk{min-width:0;font-size:12px}.wk td{height:34px}.chip{box-shadow:none;padding:2px 5px}.chip.warn{outline:0}.chip .w{display:block;display:none}.scroll{overflow:visible}}
 [hidden]{display:none!important}
 @media(max-width:480px){.hb{padding-left:9px;padding-right:9px;font-size:14px}header .row,header>div{gap:5px}}
+.accs{margin-bottom:22px}.acc{flex-wrap:wrap}.acc .grow{flex:1 1 200px}.acc .row{gap:8px}.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;background:var(--pm);font-size:13px;font-weight:650}

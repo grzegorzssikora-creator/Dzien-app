@@ -27,8 +27,8 @@ if (process.argv[2] === 'link') {
   console.log(m ? `Link do ustawienia hasła: ${BASE}/#zaproszenie-${invite(m.team, m.user)}` : 'Nie ma takiego konta'); process.exit(0);
 }
 if (!one('SELECT 1 FROM teams')) { const f = path.join(DATA, 'start.json'); if (fs.existsSync(f)) SEED.fill(JSON.parse(fs.readFileSync(f, 'utf8'))); const t = newTeam('Rejestracja', 'Gabinet', SEED.manager, true); newTeam('Lekarze', 'Gabinet', SEED.manager, false, t.id, 'doctors'); }
-if (!one('SELECT 1 FROM members WHERE team=1')) console.log(`\n  Link startowy dla kierownika: ${BASE || 'http://ADRES-SERWERA:' + PORT}/#zaproszenie-${invite(1, 1)}\n`);
-const opCode = one("SELECT 1 FROM settings WHERE k='operator'") ? null : rnd();
+if (!one('SELECT 1 FROM members WHERE team=1') && !one('SELECT 1 FROM invites WHERE team=1 AND user=1 AND exp>?', Date.now())) console.log(`\n  Link startowy dla kierownika: ${BASE || 'http://ADRES-SERWERA:' + PORT}/#zaproszenie-${invite(1, 1)}\n`);
+const opCode = one("SELECT 1 FROM settings WHERE k='operator'") ? null : setting('opcode', rnd); // ten sam po restarcie, dopóki nie ma hasła
 if (opCode) console.log(`  Panel administratora (dla Ciebie), link startowy: ${BASE || 'http://ADRES-SERWERA:' + PORT}/#klienci-${opCode}\n`);
 console.log(`  Kod do zakładania nowych firm: ${signup() || '(nie jest wymagany)'}\n`);
 
@@ -64,6 +64,7 @@ const opened = s => must(s.op || !paused(s.team), 'Dostęp Waszej firmy jest wst
 const isOp = rq => { const k = opSid(rq); return !!k && !!one('SELECT 1 FROM opsessions WHERE token=? AND exp>?', sha(k), Date.now()); };
 const opLogin = c => { const k = rnd(), sec = c.rq.headers['x-forwarded-proto']?.split(',')[0] === 'https' ? '; Secure' : ''; run('INSERT INTO opsessions(token,exp) VALUES(?,?)', sha(k), Date.now() + 7 * DAY); c.res.setHeader('Set-Cookie', `op=${k}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${sec}`); };
 const clientOf = id => { const t = Number.isInteger(id) && one('SELECT * FROM teams WHERE id=? AND client=id', id); must(t, 'Nie ma takiej firmy', 404); return t; };
+const personOf = b => { must(Number.isInteger(b.team) && Number.isInteger(b.user) && one('SELECT 1 FROM teams WHERE id=?', b.team), 'Złe dane'); const u = team.people(b.team).find(x => x.id === b.user); must(u, 'Nie ma takiej osoby', 404); return u; };
 const untilOf = v => { must(v === '' || (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && !isNaN(new Date(v))), 'Nieprawidłowa data'); return v; };
 const admin = s => must(team.activeUser(s.team, s.user).role === 'admin', 'To może zrobić tylko kierownik', 403);
 
@@ -142,7 +143,7 @@ const routes = {
   }) : [] })],
   opSetup: [0, async c => {
     throttle(['o' + ip(c.rq)]); must(opCode && typeof c.b.code === 'string' && sha(c.b.code) === sha(opCode), 'Ten link startowy już nie działa', 403);
-    const h = await hash(passOf(c.b.password)); must(run("INSERT OR IGNORE INTO settings VALUES('operator',?)", h).changes, 'Hasło jest już ustawione', 409); opLogin(c);
+    const h = await hash(passOf(c.b.password)); must(run("INSERT OR IGNORE INTO settings VALUES('operator',?)", h).changes, 'Hasło jest już ustawione', 409); run("DELETE FROM settings WHERE k='opcode'"); opLogin(c);
   }],
   opLogin: [0, async c => {
     const k = ['o' + ip(c.rq)]; throttle(k); must(typeof c.b.password === 'string' && c.b.password.length <= 200 && await check(c.b.password, one("SELECT v FROM settings WHERE k='operator'")?.v), 'Złe hasło', 401); tries.delete(k[0]); opLogin(c);
@@ -150,6 +151,25 @@ const routes = {
   opLogout: [2, c => { run('DELETE FROM opsessions WHERE token=?', sha(opSid(c.rq))); c.res.setHeader('Set-Cookie', 'op=; Path=/api/; HttpOnly; Max-Age=0'); }],
   opEnter: [2, c => { must(Number.isInteger(c.b.team) && one('SELECT 1 FROM teams WHERE id=?', c.b.team), 'Nie ma takiego grafiku', 404); run('UPDATE opsessions SET team=? WHERE token=?', c.b.team, sha(opSid(c.rq))); }],
   opExit: [2, c => { run('UPDATE opsessions SET team=NULL WHERE token=?', sha(opSid(c.rq))); }],
+  opPassword: [2, async c => {
+    throttle(['o' + ip(c.rq)]); must(typeof c.b.old === 'string' && c.b.old.length <= 200 && await check(c.b.old, one("SELECT v FROM settings WHERE k='operator'")?.v), 'Obecne hasło się nie zgadza', 403);
+    run("UPDATE settings SET v=? WHERE k='operator'", await hash(passOf(c.b.password))); run('DELETE FROM opsessions'); opLogin(c);
+  }],
+  opAccess: [2, c => { const t = clientOf(c.b.id); return { teams: all('SELECT id,name,kind FROM teams WHERE client=? ORDER BY id', t.id).map(x => { // kto ma dostęp do grafików firmy
+    const m = Object.fromEntries(all('SELECT m.user, a.email FROM members m JOIN accounts a ON a.id=m.account WHERE m.team=?', x.id).map(r => [r.user, r.email])), i = Object.fromEntries(all('SELECT user, exp FROM invites WHERE team=? AND exp>?', x.id, Date.now()).map(r => [r.user, r.exp]));
+    return { ...x, users: team.people(x.id).map(u => ({ ...u, email: m[u.id] || '', invited: i[u.id] || 0 })) };
+  }) }; }],
+  opInvite: [2, c => { const u = personOf(c.b); return { token: invite(c.b.team, u.id) }; }],
+  opPerson: [2, c => {
+    must(Number.isInteger(c.b.team), 'Złe dane'); const t = one('SELECT kind FROM teams WHERE id=?', c.b.team); must(t, 'Nie ma takiego grafiku', 404); const role = c.b.role === 'admin' ? 'admin' : 'user';
+    const id = team.handle(c.b.team, 0, 'user', { name: c.b.name, title: c.b.title || '', color: '#5b2a5e', visit: 0, room: '', role, ...team.NEW[role === 'admin' ? 'admin' : t.kind] }).res; poke(c.b.team); return { token: invite(c.b.team, id) };
+  }],
+  opRole: [2, c => { const u = personOf(c.b); team.setRole(c.b.team, u.id, c.b.role); poke(c.b.team); }],
+  opRevoke: [2, c => {
+    const u = personOf(c.b), m = one('SELECT account FROM members WHERE team=? AND user=?', c.b.team, u.id); run('DELETE FROM invites WHERE team=? AND user=?', c.b.team, u.id);
+    if (m) { run('DELETE FROM members WHERE team=? AND user=?', c.b.team, u.id); run('DELETE FROM sessions WHERE account=? AND team=?', m.account, c.b.team); if (!one('SELECT 1 FROM members WHERE account=?', m.account)) run('DELETE FROM push WHERE account=?', m.account); }
+    team.note(c.b.team, `Odebrany dostęp: ${u.name}`); poke(c.b.team);
+  }],
   opAdd: [2, c => { const t = newTeam(text(c.b.firm, 60, 'Podaj nazwę firmy'), text(c.b.unit, 20, 'Podaj nazwę miejsca pracy'), text(c.b.name, 40, 'Podaj imię kierownika'), false); run('UPDATE teams SET until=? WHERE id=?', untilOf(c.b.until), t.id); return { token: invite(t.id, t.user) }; }],
   opLink: [2, c => { const t = clientOf(c.b.id); must(!one('SELECT 1 FROM members WHERE team=?', t.id), 'Ta firma ma już konto. Nowy link wystawia jej kierownik.', 409); return { token: invite(t.id, team.firstAdmin(t.id)) }; }],
   opEdit: [2, c => { const t = clientOf(c.b.id); run('UPDATE teams SET blocked=?,until=? WHERE id=?', c.b.blocked ? 1 : 0, untilOf(c.b.until), t.id); for (const x of all('SELECT id FROM teams WHERE client=?', t.id)) poke(x.id); }],

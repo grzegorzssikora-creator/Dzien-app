@@ -27,8 +27,9 @@ if (!restore()) fresh();
 export const reset = fresh;
 export const who = () => store.teams.map(t => ({ ...t, users: users(t.id) }));
 export const at = () => store.at;
-export function enter(t, u) { store.at = { team: t, user: u }; const k = `${t}|${u}`; if (!store.joined.includes(k)) store.joined.push(k); save(); }
+export function enter(t, u) { store.at = { team: t, user: u }; const k = `${t}|${u}`; if (!store.joined.includes(k)) store.joined.push(k); if (store.inv) delete store.inv[k]; save(); }
 const text = (v, m) => { v = String(v || '').trim(); must(v && v.length <= 60, m); return v; };
+const inv = (t, u) => { const k = `${t}|${u}`; if (!store.joined.includes(k)) (store.inv ||= {})[k] = Date.now() + 14 * R.DAY; return { token: k }; };
 const routes = {
   boot: s => ({ in: true, admin: s.user === 0, paused: s.user !== 0 && paused(s.team), team: T(s.team), teams: store.teams.filter(t => t.client === T(s.team).client && (t.id === s.team || isAdm(s))), email: 'przyklad@example.com' }),
   do: (s, b) => {
@@ -43,6 +44,11 @@ const routes = {
   teamEdit: (s, b) => { Object.assign(T(s.team), { name: text(b.name, 'Podaj nazwę'), unit: text(b.unit, 'Podaj nazwę miejsca pracy'), shared: b.shared ? 1 : 0 }); },
   teamNew: (s, b) => { const t = add(text(b.name, 'Podaj nazwę'), text(b.unit, 'Podaj nazwę miejsca pracy'), users(s.team).find(u => u.id === (s.user || team.firstAdmin(s.team))).name, false, T(s.team).client, b.kind); if (s.user === 0) store.at = { team: t.id, user: 0 }; else enter(t.id, t.user); },
   opState: () => ({ in: true, clients: store.teams.filter(t => t.client === t.id).map(t => { const own = store.teams.filter(x => x.client === t.id), acc = store.joined.filter(j => own.some(o => j.startsWith(o.id + '|'))).length; return { ...t, paused: paused(t.id), schedules: own.length, teams: own.map(x => ({ id: x.id, name: x.name })), people: own.reduce((a, x) => a + users(x.id).length, 0), accounts: acc, started: acc > 0, seen: own.map(x => x.seen).sort().pop() }; }) }),
+  opAccess: (s, b) => ({ teams: store.teams.filter(t => t.client === b.id).map(t => ({ id: t.id, name: t.name, kind: t.kind, users: team.people(t.id).map(u => ({ ...u, email: store.joined.includes(`${t.id}|${u.id}`) ? `osoba${u.id}@example.com` : '', invited: (store.inv || {})[`${t.id}|${u.id}`] || 0 })) })) }),
+  opInvite: (s, b) => inv(b.team, b.user),
+  opPerson: (s, b) => inv(b.team, team.handle(b.team, 0, 'user', { name: b.name, title: b.title || '', color: '#5b2a5e', visit: 0, room: '', role: b.role, ...team.NEW[b.role === 'admin' ? 'admin' : T(b.team).kind] }, { from: today(), to: today() }).res),
+  opRole: (s, b) => { team.setRole(b.team, b.user, b.role); },
+  opRevoke: (s, b) => { const k = `${b.team}|${b.user}`; store.joined = store.joined.filter(x => x !== k); delete (store.inv || {})[k]; team.note(b.team, `Odebrany dostęp: ${team.people(b.team).find(u => u.id === b.user).name}`); },
   opAdd: (s, b) => { const t = add(text(b.firm, 'Podaj nazwę firmy'), text(b.unit, 'Podaj nazwę miejsca pracy'), text(b.name, 'Podaj imię kierownika'), false); T(t.id).until = b.until; return { token: `${t.id}|${t.user}` }; },
   opLink: (s, b) => ({ token: `${b.id}|${team.firstAdmin(b.id)}` }),
   opEdit: (s, b) => { Object.assign(T(b.id), { blocked: b.blocked ? 1 : 0, until: b.until }); }
