@@ -16,6 +16,7 @@ const setting = (k, make) => { const r = one('SELECT v FROM settings WHERE k=?',
 const vapid = JSON.parse(setting('vapid', () => JSON.stringify(webpush.generateVAPIDKeys())));
 webpush.setVapidDetails(BASE.startsWith('https://') ? BASE : 'https://example.com', vapid.publicKey, vapid.privateKey);
 const mailer = process.env.SMTP_URL ? nodemailer.createTransport(process.env.SMTP_URL) : process.env.SMTP_HOST ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: +(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === '1', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined }) : null;
+const FROM = process.env.MAIL_FROM || process.env.SMTP_USER;
 const signup = () => process.env.SIGNUP_CODE || setting('signup', () => crypto.randomBytes(5).toString('hex'));
 
 const invite = (t, user) => { const k = rnd(); run('INSERT INTO invites VALUES(?,?,?,?) ON CONFLICT(team,user) DO UPDATE SET token=excluded.token,exp=excluded.exp', sha(k), t, user, Date.now() + 14 * DAY); return k; };
@@ -25,6 +26,11 @@ const newTeam = (name, unit, manager, seeded, client, kind = 'staff') => { const
 if (process.argv[2] === 'link') {
   const m = one('SELECT m.* FROM members m JOIN accounts a ON a.id=m.account WHERE a.email=?', String(process.argv[3]).toLowerCase());
   console.log(m ? `Link do ustawienia hasła: ${BASE}/#zaproszenie-${invite(m.team, m.user)}` : 'Nie ma takiego konta'); process.exit(0);
+}
+// To samo dla administratora strony: node server.js admin
+if (process.argv[2] === 'admin') {
+  const k = rnd(), ok = one("SELECT 1 FROM settings WHERE k='operator'"); if (ok) run('INSERT INTO resets VALUES(?,0,?)', sha(k), Date.now() + 36e5);
+  console.log(ok ? `Link do nowego hasła administratora, ważny godzinę: ${BASE}/#haslo-${k}` : 'Hasło administratora nie jest jeszcze ustawione. Link startowy jest w dzienniku.'); process.exit(0);
 }
 if (!one('SELECT 1 FROM teams')) { const f = path.join(DATA, 'start.json'); if (fs.existsSync(f)) SEED.fill(JSON.parse(fs.readFileSync(f, 'utf8'))); const t = newTeam('Rejestracja', 'Gabinet', SEED.manager, true); newTeam('Lekarze', 'Gabinet', SEED.manager, false, t.id, 'doctors'); }
 if (!one('SELECT 1 FROM members WHERE team=1') && !one('SELECT 1 FROM invites WHERE team=1 AND user=1 AND exp>?', Date.now())) console.log(`\n  Link startowy dla kierownika: ${BASE || 'http://ADRES-SERWERA:' + PORT}/#zaproszenie-${invite(1, 1)}\n`);
@@ -64,7 +70,7 @@ const opened = s => must(s.op || !paused(s.team), 'Dostęp Waszej firmy jest wst
 const isOp = rq => { const k = opSid(rq); return !!k && !!one('SELECT 1 FROM opsessions WHERE token=? AND exp>?', sha(k), Date.now()); };
 const opLogin = c => { const k = rnd(), sec = c.rq.headers['x-forwarded-proto']?.split(',')[0] === 'https' ? '; Secure' : ''; run('INSERT INTO opsessions(token,exp) VALUES(?,?)', sha(k), Date.now() + 7 * DAY); c.res.setHeader('Set-Cookie', `op=${k}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=${7 * 86400}${sec}`); };
 const clientOf = id => { const t = Number.isInteger(id) && one('SELECT * FROM teams WHERE id=? AND client=id', id); must(t, 'Nie ma takiej firmy', 404); return t; };
-const opMail = () => one("SELECT v FROM settings WHERE k='opmail'")?.v || '', setMail = v => run("INSERT INTO settings VALUES('opmail',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", mailOf(v));
+const opMail = () => one("SELECT v FROM settings WHERE k='opmail'")?.v || (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), setMail = v => run("INSERT INTO settings VALUES('opmail',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", mailOf(v));
 const personOf = b => { must(Number.isInteger(b.team) && Number.isInteger(b.user) && one('SELECT 1 FROM teams WHERE id=?', b.team), 'Złe dane'); const u = team.people(b.team).find(x => x.id === b.user); must(u, 'Nie ma takiej osoby', 404); return u; };
 const untilOf = v => { must(v === '' || (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && !isNaN(new Date(v))), 'Nieprawidłowa data'); return v; };
 const admin = s => must(team.activeUser(s.team, s.user).role === 'admin', 'To może zrobić tylko kierownik', 403);
@@ -79,10 +85,19 @@ function deliver(t, alerts) {
     const m = one('SELECT a.* FROM members m JOIN accounts a ON a.id=m.account WHERE m.team=? AND m.user=?', t, a.uid); if (!m) continue;
     for (const p of all('SELECT * FROM push WHERE account=?', m.id)) webpush.sendNotification(JSON.parse(p.sub), JSON.stringify({ title: firm, text: a.text, tab: a.tab }), { TTL: 86400, timeout: 10000 })
       .catch(e => { if (e.statusCode === 404 || e.statusCode === 410) run('DELETE FROM push WHERE endpoint=?', p.endpoint); else console.error('Powiadomienie nie wyszło:', e.statusCode || e.message); });
-    mailer?.sendMail({ from: process.env.MAIL_FROM, to: m.email, subject: 'Grafik: ' + a.text.replace(/\s+/g, ' ').slice(0, 90), text: `${a.text}\n\nOtwórz grafik: ${BASE}/#${a.tab}` }).catch(e => console.error('E-mail nie wyszedł:', e.message));
+    mailer?.sendMail({ from: FROM, to: m.email, subject: 'Grafik: ' + a.text.replace(/\s+/g, ' ').slice(0, 90), text: `${a.text}\n\nOtwórz grafik: ${BASE}/#${a.tab}` }).catch(e => console.error('E-mail nie wyszedł:', e.message));
   }
 }
 const invited = k => { const i = typeof k === 'string' && one('SELECT * FROM invites WHERE token=? AND exp>?', sha(k), Date.now()), u = i && team.activeUser(i.team, i.user); must(u, 'Zaproszenie wygasło lub zostało już użyte. Poproś kierownika o nowe.', 404); return { ...i, u }; };
+
+// ----- „Nie pamiętam hasła”: jednorazowy link na e-mail, ważny godzinę; konto 0 to administrator strony
+const teamOf = a => all('SELECT * FROM members WHERE account=?', a).find(m => team.activeUser(m.team, m.user))?.team;
+const resetOf = k => { const r = typeof k === 'string' && one('SELECT * FROM resets WHERE token=? AND exp>?', sha(k), Date.now()); must(r && (!r.account || teamOf(r.account)), 'Link wygasł lub został już użyty. Poproś o nowy.', 404); return r; };
+function sendReset(email, account) {
+  const k = rnd(); run('INSERT INTO resets VALUES(?,?,?)', sha(k), account, Date.now() + 36e5);
+  mailer.sendMail({ from: FROM, to: email, subject: account ? 'Grafik: nowe hasło' : 'Grafik: nowe hasło administratora', text: `Ktoś, zapewne Ty, poprosił o nowe hasło${account ? ' do Grafiku' : ' do panelu administratora Grafiku'}.\n\nUstaw je tutaj: ${BASE}/#haslo-${k}\n\nLink działa raz, przez godzinę. Nikomu go nie wysyłaj. Jeśli to nie Ty, zignoruj tę wiadomość, hasło się nie zmieni.` })
+    .catch(e => console.error('E-mail z linkiem do hasła nie wyszedł:', e.message));
+}
 
 // [0 każdy, 1 zalogowany, 2 właściciel strony; funkcja]
 const routes = {
@@ -113,6 +128,17 @@ const routes = {
     const a = one('SELECT * FROM accounts WHERE email=?', email); must(await check(c.b.password, a?.pass), 'Zły e-mail lub hasło', 401); k.forEach(x => tries.delete(x));
     const t = all('SELECT * FROM members WHERE account=?', a.id).find(m => team.activeUser(m.team, m.user)); must(t, 'To konto nie należy już do żadnego zespołu', 403); login(c, a.id, t.team);
   }],
+  forgot: [0, c => { // odpowiedź jest zawsze taka sama, żeby nie zdradzać, kto ma konto
+    const email = mailOf(c.b.email); throttle(['f' + ip(c.rq)]); throttle(['F' + email], 3); must(mailer && BASE, 'Ta strona nie wysyła jeszcze e-maili. O nowy link poproś kierownika.', 503);
+    if (email === opMail() && one("SELECT 1 FROM settings WHERE k='operator'")) sendReset(email, 0);
+    const a = one('SELECT id FROM accounts WHERE email=?', email); if (a && teamOf(a.id)) sendReset(email, a.id);
+  }],
+  resetInfo: [0, c => { throttle(['v' + ip(c.rq)], 60); return { op: !resetOf(c.b.token).account }; }],
+  reset: [0, async c => {
+    throttle(['a' + ip(c.rq)], 30); resetOf(c.b.token); const h = await hash(passOf(c.b.password)), { account: a } = resetOf(c.b.token); run('DELETE FROM resets WHERE account=?', a);
+    if (!a) { run("UPDATE settings SET v=? WHERE k='operator'", h); run('DELETE FROM opsessions'); tries.delete('o' + ip(c.rq)); opLogin(c); return { op: true }; }
+    run('UPDATE accounts SET pass=? WHERE id=?', h, a); run('DELETE FROM sessions WHERE account=?', a); login(c, a, teamOf(a));
+  }],
   signup: [0, async c => {
     throttle(['s' + ip(c.rq)]); must(!signup() || (typeof c.b.code === 'string' && sha(c.b.code.trim()) === sha(signup())), 'Nieprawidłowy kod', 403);
     const firm = text(c.b.firm, 60, 'Podaj nazwę firmy'), name = text(c.b.name, 40, 'Podaj swoje imię'), email = mailOf(c.b.email), p = passOf(c.b.password), h = await hash(p);
@@ -130,7 +156,7 @@ const routes = {
   switch: [1, c => { must(teamsOf(c.s.account, c.s).some(t => t.id === c.b.team), 'Nie należysz do tego zespołu', 403); if (c.s.op) return void run('UPDATE opsessions SET team=? WHERE token=?', c.b.team, c.s.op); run('UPDATE sessions SET team=? WHERE token=?', c.b.team, c.s.token); }],
   password: [1, async c => { must(!c.s.op, 'Tu nie zmienisz hasła administratora');
     throttle(['p' + c.s.account]); const a = one('SELECT * FROM accounts WHERE id=?', c.s.account); must(typeof c.b.old === 'string' && await check(c.b.old, a.pass), 'Obecne hasło się nie zgadza', 403);
-    run('UPDATE accounts SET pass=? WHERE id=?', await hash(passOf(c.b.password)), a.id); run('DELETE FROM sessions WHERE account=?', a.id); login(c, a.id, c.s.team);
+    run('UPDATE accounts SET pass=? WHERE id=?', await hash(passOf(c.b.password)), a.id); run('DELETE FROM resets WHERE account=?', a.id); run('DELETE FROM sessions WHERE account=?', a.id); login(c, a.id, c.s.team);
   }],
   teamEdit: [1, c => { admin(c.s); opened(c.s); run('UPDATE teams SET name=?,unit=?,shared=? WHERE id=?', text(c.b.name, 60, 'Podaj nazwę'), text(c.b.unit, 20, 'Podaj nazwę miejsca pracy, np. Gabinet'), c.b.shared ? 1 : 0, c.s.team); }],
   invite: [1, c => { admin(c.s); opened(c.s); must(Number.isInteger(c.b.id) && team.activeUser(c.s.team, c.b.id), 'Nie ma takiej osoby', 404); return { token: invite(c.s.team, c.b.id) }; }],
@@ -155,7 +181,7 @@ const routes = {
   opExit: [2, c => { run('UPDATE opsessions SET team=NULL WHERE token=?', sha(opSid(c.rq))); }],
   opPassword: [2, async c => {
     throttle(['o' + ip(c.rq)]); must(typeof c.b.old === 'string' && c.b.old.length <= 200 && await check(c.b.old, one("SELECT v FROM settings WHERE k='operator'")?.v), 'Obecne hasło się nie zgadza', 403);
-    const h = c.b.password ? await hash(passOf(c.b.password)) : null; if (c.b.email) setMail(c.b.email);
+    const h = c.b.password ? await hash(passOf(c.b.password)) : null; if (c.b.email) setMail(c.b.email); run('DELETE FROM resets WHERE account=0');
     if (h) { run("UPDATE settings SET v=? WHERE k='operator'", h); run('DELETE FROM opsessions'); opLogin(c); }
   }],
   opAccess: [2, c => { const t = clientOf(c.b.id); return { teams: all('SELECT id,name,kind FROM teams WHERE client=? ORDER BY id', t.id).map(x => { // kto ma dostęp do grafików firmy
@@ -220,7 +246,7 @@ function daily() { // kopia bazy raz dziennie, 14 ostatnich
     const dir = path.join(DATA, 'kopie'), f = path.join(dir, `grafik-${new Date().toLocaleDateString('sv', { timeZone: 'Europe/Warsaw' })}.db`); fs.mkdirSync(dir, { recursive: true });
     if (!fs.existsSync(f)) db.prepare('VACUUM INTO ?').run(f);
     for (const x of fs.readdirSync(dir).filter(x => /^grafik-.*\.db$/.test(x)).sort().slice(0, -14)) fs.unlinkSync(path.join(dir, x));
-    run('DELETE FROM sessions WHERE exp<?', Date.now()); run('DELETE FROM invites WHERE exp<?', Date.now()); run('DELETE FROM opsessions WHERE exp<?', Date.now());
+    run('DELETE FROM sessions WHERE exp<?', Date.now()); run('DELETE FROM invites WHERE exp<?', Date.now()); run('DELETE FROM resets WHERE exp<?', Date.now()); run('DELETE FROM opsessions WHERE exp<?', Date.now());
   } catch (e) { console.error('Kopia bazy się nie udała:', e.message); }
 }
 daily(); setInterval(daily, 36e5).unref();

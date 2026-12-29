@@ -11,14 +11,17 @@ Potrzebny jest serwer z Dockerem.
 - **Zalecane:** https, na przykład nowa poddomena w Nginx Proxy Manager skierowana na port 8090. Ustaw wtedy `TRUST_PROXY: "1"`. Tylko z https działają powiadomienia na telefon, a hasła są szyfrowane w drodze.
 - **Bez domeny:** `http://adres-ip:8090`. Używaj tylko w sieci wewnętrznej albo przez VPN.
 
-## Alerty e-mail (opcjonalnie)
-Wpisz w `docker-compose.yml` dane skrzynki w `SMTP_URL` i adres nadawcy w `MAIL_FROM`. Dla Gmaila potrzebne jest hasło aplikacji.
+## Poczta: alerty i „Nie pamiętam hasła”
+Wpisz w `docker-compose.yml` dane skrzynki w `SMTP_URL` i adres nadawcy w `MAIL_FROM`. Dla Gmaila potrzebne jest hasło aplikacji. W `ADMIN_EMAIL` wpisz e-mail administratora strony. Bez poczty przycisk „Nie pamiętam hasła” pokaże, że strona nie wysyła jeszcze e-maili.
 
 ## Dane
 Są w woluminie `grafik-dane`. Raz dziennie robi się kopia, trzymanych jest 14 ostatnich. Kopie leżą na tym samym serwerze, więc co jakiś czas skopiuj je też gdzie indziej.
 
 ## Zapomniane hasło kierownika
 `docker compose exec grafik node server.js link adres@email.pl` wypisze nowy link.
+
+## Zapomniane hasło administratora
+`docker compose exec grafik node server.js admin` wypisze link do nowego hasła, ważny godzinę. Działa też bez poczty.
 
 ## Panel administratora (Twój)
 Przy pierwszym uruchomieniu w dzienniku jest też link startowy do panelu administratora. Potem panel jest pod adresem strony z dopiskiem `/#klienci`. Wchodzisz stamtąd do każdego grafiku, dodajesz firmy, wysyłasz im link, ustawiasz termin dostępu i możesz go wstrzymać. Link startowy zmienia się po każdym restarcie, dopóki nie ustawisz hasła.

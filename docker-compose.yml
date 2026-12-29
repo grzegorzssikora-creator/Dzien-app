@@ -9,7 +9,9 @@ services:
       PUBLIC_URL: "http://ADRES-SERWERA:8090"
       # Ustaw "1", gdy strona działa za pośrednikiem z https (np. Nginx Proxy Manager)
       TRUST_PROXY: "0"
-      # E-maile z alertami (opcjonalnie), np. smtps://login:haslo@smtp.gmail.com
+      # E-mail administratora strony (do „Nie pamiętam hasła”)
+      ADMIN_EMAIL: ""
+      # Poczta: alerty i „Nie pamiętam hasła”, np. smtps://login:haslo@smtp.gmail.com
       SMTP_URL: ""
       MAIL_FROM: ""
 volumes:

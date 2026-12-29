@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { spawn, execFileSync } from 'node:child_process'; import net from 'node:net'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import * as R from '../public/rules.js';
 const users = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: 'U' + i, active: 1, max_hours: 40, rotation: 'daily', room: '' }));
 const template = []; for (const d of [1, 2, 3, 4, 5]) for (const r of ['1', '2', '3']) { template.push({ room: r, slot: 'R', dow: d, start: 420, end: 900 }, { room: r, slot: 'P', dow: d, start: 720, end: 1200 }); }
@@ -76,4 +76,32 @@ test('konta, uprawnienia, propozycje, oddzielenie firm', async t => {
   const pv = (await A.do('state', {}, { from: '2027-01-11', to: '2027-01-24', as: id('Osoba C') })).state; assert.equal(pv.me.role, 'user'); assert.ok(!('max_hours' in pv.users[0]) && pv.notifs.length === 0); assert.equal((await K.do('state', {}, { from: '2027-01-11', to: '2027-01-24', as: 1 })).state.me.name, 'Osoba C');
   await A.do('userRemove', { id: id('Osoba A') }); assert.equal((await E('boot')).in, false); assert.equal((await E('login', { email: 'a.a@x.pl', password: 'haslo1234' })).s, 403);
   assert.ok(!/undefined/.test(JSON.stringify((await A.do('state')).state)));
+});
+test('nie pamiętam hasła', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-')), mails = [], cwd = path.join(import.meta.dirname, '..');
+  const smtp = net.createServer(s => { let data = null, buf = ''; s.write('220 x\r\n'); s.on('error', () => { }); s.on('data', x => { buf += x; for (let i; (i = buf.indexOf('\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
+    if (data) { if (l === '.') { mails.push(data.join('\n')); data = null; s.write('250 ok\r\n'); } else data.push(l); } else if (/^DATA/i.test(l)) { data = []; s.write('354 go\r\n'); } else if (/^QUIT/i.test(l)) s.end('221 bye\r\n'); else s.write('250 ok\r\n'); } }); });
+  await new Promise(r => smtp.listen(0, '127.0.0.1', r)); t.after(() => smtp.close());
+  const run = async (port, env, d = dir) => { let out = ''; const p = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: port, DATA_DIR: d, PUBLIC_URL: `http://localhost:${port}`, ...env }, cwd }); p.stdout.on('data', x => out += x); p.stderr.on('data', x => { if (!/Experimental|trace-warn/.test(x)) console.log(String(x)); }); t.after(() => p.kill()); for (let i = 0; i < 50 && !out.includes('działa'); i++) await new Promise(r => setTimeout(r, 100)); return { out }; };
+  const cl = port => { let ck = ''; return async (u, b = {}) => { const r = await fetch(`http://localhost:${port}/api/${u}`, { method: 'POST', headers: { cookie: ck, 'X-Grafik': '1' }, body: JSON.stringify(b) }), c = r.headers.get('set-cookie'); if (c) ck = c.split(';')[0]; return { s: r.status, ...(await r.json()) }; }; };
+  const mail = async n => { for (let i = 0; i < 50 && mails.length < n; i++) await new Promise(r => setTimeout(r, 50)); assert.equal(mails.length, n); const m = mails.at(-1), body = m.slice(m.indexOf('\n\n') + 2), txt = /base64/i.test(m) ? Buffer.from(body, 'base64').toString() : body.replace(/=\n/g, ''); return { m, tok: /#haslo-([\w-]{32})/.exec(txt)[1] }; };
+  const { out } = await run(3998, { SMTP_HOST: '127.0.0.1', SMTP_PORT: smtp.address().port, MAIL_FROM: 'grafik@x.pl', ADMIN_EMAIL: 'Szef@x.pl' });
+  const O = cl(3998), A = cl(3998), X = cl(3998), code = /klienci-([\w-]+)/.exec(out)[1], inv = /zaproszenie-([\w-]+)/.exec(out)[1];
+  assert.equal((await X('forgot', { email: 'szef@x.pl' })).s, 200); // hasła jeszcze nie ma, więc nie ma czego zmieniać
+  assert.equal((await O('opSetup', { code, password: 'stare1234' })).s, 200); assert.equal((await A('accept', { token: inv, email: 'a@x.pl', password: 'haslo1234' })).s, 200);
+  // obcy adres: ta sama odpowiedź i żadnego listu
+  assert.deepEqual(await X('forgot', { email: 'obcy@x.pl' }), await X('forgot', { email: 'szef@x.pl' }));
+  const one = await mail(1); assert.match(one.m, /To: szef@x\.pl/i); assert.deepEqual(await X('resetInfo', { token: one.tok }), { s: 200, op: true });
+  assert.equal((await X('reset', { token: one.tok, password: 'krotkie' })).s, 400); assert.equal((await X('reset', { token: 'zly', password: 'nowe12345' })).s, 404);
+  assert.equal((await X('reset', { token: one.tok, password: 'nowe12345' })).op, true); assert.equal((await X('opState')).in, true); assert.equal((await O('opState')).in, false, 'stara sesja wylogowana');
+  assert.equal((await O('reset', { token: one.tok, password: 'inne12345' })).s, 404, 'link działa raz'); assert.equal((await O('opLogin', { password: 'stare1234' })).s, 401); assert.equal((await O('login', { email: 'szef@x.pl', password: 'nowe12345' })).op, true);
+  // zwykłe konto
+  const K = cl(3998); await K('forgot', { email: 'A@x.pl' }); const two = await mail(2); assert.equal((await K('resetInfo', { token: two.tok })).op, false); assert.equal((await K('reset', { token: two.tok, password: 'nowe54321' })).s, 200);
+  assert.equal((await K('boot')).in, true); assert.equal((await K('opState')).in, false); assert.equal((await A('boot')).in, false); assert.equal((await A('login', { email: 'a@x.pl', password: 'haslo1234' })).s, 401);
+  // zmiana hasła kasuje wysłane wcześniej linki, a czwarta prośba o ten sam adres jest odrzucana
+  await X('forgot', { email: 'szef@x.pl' }); const three = await mail(3); assert.equal((await O('opPassword', { old: 'nowe12345', password: 'trzecie123' })).s, 200); assert.equal((await X('resetInfo', { token: three.tok })).s, 404); assert.equal((await X('forgot', { email: 'szef@x.pl' })).s, 429);
+  // awaryjnie z serwera
+  const cli = execFileSync(process.execPath, ['server.js', 'admin'], { env: { ...process.env, DATA_DIR: dir, PUBLIC_URL: 'http://localhost:3998' }, cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); assert.equal((await X('reset', { token: /#haslo-([\w-]{32})/.exec(cli)[1], password: 'czwarte123' })).op, true);
+  // bez poczty
+  await run(3997, { SMTP_HOST: '', SMTP_URL: '' }, fs.mkdtempSync(path.join(os.tmpdir(), 'gr-'))); assert.match((await cl(3997)('forgot', { email: 'szef@x.pl' })).error, /nie wysyła/);
 });
